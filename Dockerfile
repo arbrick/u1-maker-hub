@@ -36,6 +36,33 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build && pnpm prune --prod
 
+# ---- Slim: no OrcaSlicer, built for the target platform (docker build --target slim) ----
+FROM ${NODE_IMAGE} AS slim-build
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NEXT_TELEMETRY_DISABLED=1
+WORKDIR /app
+RUN corepack enable
+COPY package.json pnpm-lock.yaml .npmrc ./
+RUN pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm build && pnpm prune --prod
+
+FROM ${NODE_IMAGE} AS slim
+COPY --from=slim-build --chown=1000:1000 /app /app
+RUN mkdir -p /data && chown 1000:1000 /data && chmod 700 /data
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    HOSTNAME=0.0.0.0 \
+    PORT=3000 \
+    DATA_DIR=/data \
+    HOME=/data
+USER 1000:1000
+WORKDIR /app
+VOLUME /data
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", "3000"]
+
 # ---- Runtime: Ubuntu 24.04, which OrcaSlicer's Linux build targets ----
 FROM --platform=linux/amd64 ${NODE_IMAGE} AS node
 FROM --platform=linux/amd64 ubuntu:24.04

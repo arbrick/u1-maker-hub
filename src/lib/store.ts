@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { PrintOptions, ToolLoad } from "./slicer.ts";
+import { publicIntegrations, type ImportMode } from "./integrations.ts";
 
 /** Local, single-user storage. Everything lives in ./data, which is git-ignored. */
 export const DATA_DIR = process.env.DATA_DIR ?? path.join(process.cwd(), "data");
@@ -21,6 +22,18 @@ export type Settings = {
   haToken?: string;
   /** Entity id (switch.u1_plug) or device id of the plug. */
   haPlug?: string;
+  pancakeUrl?: string;
+  pancakeToken?: string;
+  /** The URL the token was saved for. */
+  pancakeTokenUrl?: string;
+  pancakePrinter?: string;
+  pancakeImportMode?: ImportMode;
+  printstashUrl?: string;
+  printstashPublicUrl?: string;
+  printstashToken?: string;
+  printstashTokenUrl?: string;
+  printstashCollection?: string;
+  hubPublicUrl?: string;
   tools: ToolLoad[];
   /** The print options new prints start from, where they differ from the built-in defaults. */
   printDefaults?: Partial<PrintOptions>;
@@ -62,6 +75,7 @@ export function publicSettings() {
     haUrl: s.haUrl ?? "",
     haPlug: s.haPlug ?? "",
     haTokenSet: Boolean(s.haToken),
+    ...publicIntegrations(s),
     tools: s.tools,
     printDefaults: s.printDefaults ?? {},
   };
