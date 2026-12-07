@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "source": {
+    "app": "makerhub",
+    "label": "Mock Calibration Cube"
+  },
+  "ref": {
+    "design_id": 200,
+    "instance_id": 201
+  },
+  "import": {
+    "mode": "objects",
+    "printer": "Snapmaker U1 (0.4 nozzle)",
+    "new_project": true
+  }
+}

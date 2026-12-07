@@ -8,6 +8,7 @@ import type { Integrations } from "@/lib/integrations.ts";
 import type { PrintOptions, ToolLoad } from "@/lib/slicer.ts";
 import { api, compact, duration, mwImage, mwSrcSet } from "@/lib/format";
 import { FavoriteButton } from "./FavoriteButton";
+import { HandoffActions } from "./HandoffActions";
 import { PrintSetup, type ColorSlot, type Mode } from "./PrintSetup";
 import { DownloadIcon, ExternalIcon, HeartIcon, PrintsIcon } from "./Icons";
 import { loadPreviewMesh } from "@/lib/previewMesh";
@@ -229,14 +230,23 @@ export function ModelView({ design, settings, modes, defaults, filamentPresets, 
           </>
         }
         extraActions={
-          <a
-            className="btn"
-            href={settings.loggedIn ? `/api/download/${instance.id}` : undefined}
-            aria-disabled={!settings.loggedIn}
-            style={settings.loggedIn ? undefined : { opacity: 0.55, pointerEvents: "none" }}
-          >
-            <DownloadIcon size={16} /> Original 3MF
-          </a>
+          <>
+            <a
+              className="btn"
+              href={settings.loggedIn ? `/api/download/${instance.id}` : undefined}
+              aria-disabled={!settings.loggedIn}
+              style={settings.loggedIn ? undefined : { opacity: 0.55, pointerEvents: "none" }}
+            >
+              <DownloadIcon size={16} /> Original 3MF
+            </a>
+            <HandoffActions
+              key={instance.id}
+              designId={design.id}
+              instanceId={instance.id}
+              integrations={integrations}
+              disabled={!settings.loggedIn}
+            />
+          </>
         }
         slice={(s, send) =>
           api<Job>("/api/jobs", {

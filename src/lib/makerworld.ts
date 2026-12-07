@@ -259,9 +259,14 @@ type RawDesign = RawHit & {
   coverUrl?: string;
 };
 
-export async function getDesign(id: number): Promise<ModelDetail> {
+/** Limits for a caller with a time budget: aborts with the signal and does not follow API redirects. */
+export type Bounded = { signal: AbortSignal };
+
+const bounds = (b?: Bounded): RequestInit => (b ? { signal: b.signal, redirect: "manual" } : {});
+
+export async function getDesign(id: number, bounded?: Bounded): Promise<ModelDetail> {
   return cached(`design:${id}`, 10 * 60_000, async () => {
-    const d = await call<RawDesign>(`/v1/design-service/design/${id}`);
+    const d = await call<RawDesign>(`/v1/design-service/design/${id}`, bounds(bounded));
     const instances: Instance[] = (d.instances ?? []).map((i) => {
       const info = i.extention?.modelInfo;
       return {
@@ -350,8 +355,42 @@ export async function myMakerWorldSaves(): Promise<{ likes: ModelCard[]; collect
   return { likes, collects };
 }
 
+export const CDN_MAX_BYTES = 256 * 1024 * 1024;
+
+/** Redirects stay on the configured CDN: the override's origin, else https on the linked host or bblmw.com. */
+function cdnAllows(url: URL, first: URL) {
+  const base = process.env.MAKERWORLD_CDN_BASE;
+  if (base) return url.origin === new URL(base).origin;
+  return url.protocol === "https:" && (url.host === first.host || url.hostname.endsWith(".bblmw.com"));
+}
+
+export async function fetchCdnFile(link: string, { signal }: Bounded, maxBytes = CDN_MAX_BYTES): Promise<Buffer> {
+  const first = new URL(cdnUrl(link));
+  let url = first;
+  for (let redirects = 0; ; redirects++) {
+    if (!cdnAllows(url, first)) throw new MakerWorldError("The MakerWorld file server pointed somewhere unexpected.", 502);
+    const res = await fetch(url, { headers: { "User-Agent": UA }, signal, redirect: "manual" });
+    const location = res.headers.get("location");
+    if (res.status >= 300 && res.status < 400 && location) {
+      await res.body?.cancel();
+      if (redirects === 3) throw new MakerWorldError("The MakerWorld file server redirected too often.", 502);
+      url = new URL(location, url);
+      continue;
+    }
+    if (!res.ok) throw new MakerWorldError(`The MakerWorld file server answered ${res.status}.`, 502);
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      size += chunk.length;
+      if (size > maxBytes) throw new MakerWorldError("The 3MF is too large.", 502);
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  }
+}
+
 /** Downloads the 3MF of one print profile (instance), caching it on disk. Returns the local path. */
-export async function downloadInstance(instanceId: number): Promise<{ file: string; name: string; cached: boolean }> {
+export async function downloadInstance(instanceId: number, bounded?: Bounded):Promise<{ file: string; name: string; cached: boolean }> {
   fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
   const file = path.join(DOWNLOAD_DIR, `${instanceId}.3mf`);
   const metaFile = `${file}.json`;
@@ -360,12 +399,16 @@ export async function downloadInstance(instanceId: number): Promise<{ file: stri
     return { file, name: meta.name, cached: true };
   }
   const token = requireToken();
-  const link = await call<{ name?: string; url?: string }>(`/v1/design-service/instance/${instanceId}/f3mf?type=download`, { token });
+  const link = await call<{ name?: string; url?: string }>(`/v1/design-service/instance/${instanceId}/f3mf?type=download`, { token, ...bounds(bounded) });
   if (!link.url) throw new MakerWorldError("MakerWorld returned no download link for this profile.", 502);
   // The signed CDN URL expires within minutes and must be fetched byte-exact, without auth.
-  const res = await fetch(cdnUrl(link.url), { headers: { "User-Agent": UA } });
-  if (!res.ok) throw new MakerWorldError(`The MakerWorld file server answered ${res.status}.`, res.status);
-  const bytes = Buffer.from(await res.arrayBuffer());
+  let bytes: Buffer;
+  if (bounded) bytes = await fetchCdnFile(link.url, bounded);
+  else {
+    const res = await fetch(cdnUrl(link.url), { headers: { "User-Agent": UA } });
+    if (!res.ok) throw new MakerWorldError(`The MakerWorld file server answered ${res.status}.`, res.status);
+    bytes = Buffer.from(await res.arrayBuffer());
+  }
   if (bytes.subarray(0, 2).toString() !== "PK") throw new MakerWorldError("The downloaded file is not a 3MF.", 502);
   fs.writeFileSync(file, bytes);
   const name = link.name || `${instanceId}.3mf`;
