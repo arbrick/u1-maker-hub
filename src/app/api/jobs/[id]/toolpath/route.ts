@@ -1,12 +1,15 @@
 import fs from "node:fs";
-import { NextResponse, type NextRequest } from "next/server";
+import { connection, NextResponse, type NextRequest } from "next/server";
 import { getJob } from "@/lib/jobs.ts";
 import { toolpathFor } from "@/lib/toolpath.ts";
 import { meshResponseHeaders } from "@/lib/meshFile.ts";
-import { errorResponse } from "@/lib/http.ts";
+import { errorResponse, slicerDisabled } from "@/lib/http.ts";
 
 /** The sliced toolpaths of a job for the layer preview (see toolpath.ts). Add ?plate=N for U1 plate N. */
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/jobs/[id]/toolpath">) {
+  await connection();
+  const disabled = slicerDisabled();
+  if (disabled) return disabled;
   const { id } = await ctx.params;
   const job = getJob(id);
   if (!job) return NextResponse.json({ error: "Job not found." }, { status: 404 });

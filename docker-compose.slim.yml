@@ -1,0 +1,11 @@
+# The slim image: no bundled OrcaSlicer, native on amd64 and arm64.
+#   docker compose -f docker-compose.yml -f docker-compose.slim.yml up -d --build
+services:
+  u1-maker-hub:
+    image: u1-maker-hub:slim
+    platform: !reset null
+    build:
+      context: .
+      target: slim
+    environment:
+      HUB_LOCAL_SLICER: "off"

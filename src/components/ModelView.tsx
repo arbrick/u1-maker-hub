@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { Instance, ModelDetail } from "@/lib/makerworld.ts";
 import type { Job } from "@/lib/jobs.ts";
+import type { Integrations } from "@/lib/integrations.ts";
 import type { PrintOptions, ToolLoad } from "@/lib/slicer.ts";
 import { api, compact, duration, mwImage, mwSrcSet } from "@/lib/format";
 import { FavoriteButton } from "./FavoriteButton";
@@ -18,6 +19,7 @@ type Props = {
   modes: Mode[];
   defaults: PrintOptions;
   filamentPresets: string[];
+  integrations: Integrations;
 };
 
 /** The filament slots a profile (or one plate of it) uses, numbered like in the 3MF (1-based). */
@@ -34,7 +36,7 @@ function slotsFor(instance: Instance, plate: number): ColorSlot[] {
   return [...bySlot.values()].sort((a, b) => a.slot - b.slot);
 }
 
-export function ModelView({ design, settings, modes, defaults, filamentPresets }: Props) {
+export function ModelView({ design, settings, modes, defaults, filamentPresets, integrations }: Props) {
   const [instanceId, setInstanceId] = useState(design.instances[0]?.id ?? design.defaultInstanceId);
   const instance = design.instances.find((i) => i.id === instanceId) ?? design.instances[0];
   const [plate, setPlate] = useState(1);
@@ -215,6 +217,7 @@ export function ModelView({ design, settings, modes, defaults, filamentPresets }
         mesh={{ load: () => loadPreviewMesh(instance.id, printedPlate), autoShow: false, available: settings.loggedIn }}
         creatorSupports={creatorSupports}
         canSlice={settings.loggedIn}
+        localSlicer={integrations.local_slicer.enabled}
         notice={
           <>
             {!settings.loggedIn && (
@@ -222,7 +225,7 @@ export function ModelView({ design, settings, modes, defaults, filamentPresets }
                 Downloading from MakerWorld needs your Bambu account. <Link href="/settings">Log in in Settings</Link>.
               </div>
             )}
-            {filamentPresets.length === 0 && <div className="notice error">OrcaSlicer U1 profiles were not found on this computer.</div>}
+            {integrations.local_slicer.enabled && filamentPresets.length === 0 && <div className="notice error">OrcaSlicer U1 profiles were not found on this computer.</div>}
           </>
         }
         extraActions={

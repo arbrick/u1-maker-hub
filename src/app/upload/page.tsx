@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { publicSettings } from "@/lib/store.ts";
 import { PRINT_MODES } from "@/lib/slicer.ts";
+import { localSlicer } from "@/lib/localSlicer.ts";
 import { printDefaults } from "@/lib/printDefaults.ts";
 import { UploadView } from "@/components/UploadView";
 
@@ -24,6 +25,7 @@ async function UploadContent({ searchParams }: { searchParams: PageProps<"/uploa
       settings={{ printerConfigured: Boolean(settings.printerHost), tools: settings.tools }}
       modes={Object.entries(PRINT_MODES).map(([key, m]) => ({ key, label: m.label, description: m.description }))}
       defaults={printDefaults()}
+      localSlicer={localSlicer().enabled}
       initialId={typeof id === "string" ? id : null}
     />
   );

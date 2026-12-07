@@ -8,7 +8,16 @@ import { DOWNLOAD_DIR, readSettings, writeSettings } from "./store.ts";
  * The token is only ever sent to api.bambulab.com.
  */
 
-const API = "https://api.bambulab.com";
+// The overrides exist for tests against a mock MakerWorld.
+const apiBase = () => process.env.MAKERWORLD_API_BASE?.replace(/\/+$/, "") || "https://api.bambulab.com";
+
+/** With MAKERWORLD_CDN_BASE, download links are fetched from that host instead of the one MakerWorld names. */
+export function cdnUrl(link: string) {
+  const base = process.env.MAKERWORLD_CDN_BASE?.replace(/\/+$/, "");
+  if (!base) return link;
+  const { pathname, search } = new URL(link);
+  return `${base}${pathname}${search}`;
+}
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
@@ -34,7 +43,7 @@ async function call<T>(pathname: string, init: RequestInit & { token?: string } 
 
   let res: Response | null = null;
   for (let attempt = 0; attempt < 3; attempt++) {
-    res = await fetch(`${API}${pathname}`, { ...init, headers, cache: "no-store" });
+    res = await fetch(`${apiBase()}${pathname}`, { ...init, headers, cache: "no-store" });
     if (res.status !== 429) break;
     await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
   }
@@ -354,7 +363,7 @@ export async function downloadInstance(instanceId: number): Promise<{ file: stri
   const link = await call<{ name?: string; url?: string }>(`/v1/design-service/instance/${instanceId}/f3mf?type=download`, { token });
   if (!link.url) throw new MakerWorldError("MakerWorld returned no download link for this profile.", 502);
   // The signed CDN URL expires within minutes and must be fetched byte-exact, without auth.
-  const res = await fetch(link.url, { headers: { "User-Agent": UA } });
+  const res = await fetch(cdnUrl(link.url), { headers: { "User-Agent": UA } });
   if (!res.ok) throw new MakerWorldError(`The MakerWorld file server answered ${res.status}.`, res.status);
   const bytes = Buffer.from(await res.arrayBuffer());
   if (bytes.subarray(0, 2).toString() !== "PK") throw new MakerWorldError("The downloaded file is not a 3MF.", 502);

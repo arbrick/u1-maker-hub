@@ -12,7 +12,7 @@ const IS_MAC = process.platform === "darwin";
 export const SLICER_APP = process.env.SLICER_APP ?? (IS_MAC ? "/Applications/OrcaSlicer.app" : "/opt/orcaslicer");
 export const SLICER_BIN =
   process.env.SLICER_BIN ?? (IS_MAC ? path.join(SLICER_APP, "Contents/MacOS/OrcaSlicer") : path.join(SLICER_APP, "AppRun"));
-const PROFILE_ROOT =
+export const PROFILE_ROOT =
   process.env.SLICER_PROFILES ?? (IS_MAC ? path.join(SLICER_APP, "Contents/Resources/profiles") : path.join(SLICER_APP, "resources/profiles"));
 const VENDOR_DIRS = ["Snapmaker", "OrcaFilamentLibrary"];
 

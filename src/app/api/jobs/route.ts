@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { createJob, listJobs } from "@/lib/jobs.ts";
 import { PRINT_MODES, type PrintMode, type PrintOptions } from "@/lib/slicer.ts";
 import { cleanOptions, printDefaults } from "@/lib/printDefaults.ts";
 import type { PlateTransform } from "@/lib/geometry.ts";
-import { errorResponse, readJson } from "@/lib/http.ts";
+import { errorResponse, readJson, slicerDisabled } from "@/lib/http.ts";
 import { getUpload, uploadKind } from "@/lib/uploads.ts";
 import { cleanOrient } from "@/lib/orient.ts";
 
@@ -38,6 +38,9 @@ function cleanTransform(t: Body["transform"]): PlateTransform {
 }
 
 export async function POST(req: Request) {
+  await connection();
+  const disabled = slicerDisabled();
+  if (disabled) return disabled;
   const b = await readJson<Body>(req);
   const upload = b.uploadId ? getUpload(String(b.uploadId)) : null;
   if (b.uploadId && !upload) return NextResponse.json({ error: "This upload no longer exists. Upload the file again." }, { status: 404 });

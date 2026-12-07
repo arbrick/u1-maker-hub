@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import sanitizeHtml from "sanitize-html";
 import { getDesign, MakerWorldError } from "@/lib/makerworld.ts";
-import { publicSettings } from "@/lib/store.ts";
+import { publicSettings, readSettings } from "@/lib/store.ts";
 import { u1Filaments } from "@/lib/profiles.ts";
 import { PRINT_MODES } from "@/lib/slicer.ts";
 import { printDefaults } from "@/lib/printDefaults.ts";
+import { integrationsState } from "@/lib/integrations.ts";
 import { ModelView } from "@/components/ModelView";
 import { mwImage } from "@/lib/format";
 
@@ -67,6 +68,7 @@ async function ModelContent({ params }: { params: PageProps<"/model/[id]">["para
         modes={Object.entries(PRINT_MODES).map(([key, m]) => ({ key, label: m.label, description: m.description }))}
         defaults={printDefaults()}
         filamentPresets={u1Filaments()}
+        integrations={integrationsState(readSettings())}
       />
     </>
   );
