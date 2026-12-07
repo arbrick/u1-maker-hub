@@ -21,10 +21,11 @@ type Props = {
   settings: { loggedIn: boolean; printerConfigured: boolean; tools: ToolLoad[] };
   modes: Mode[];
   defaults: PrintOptions;
+  localSlicer: boolean;
 };
 
 /** Several models printed together: the list, the packed layout on the U1 bed, and the print buttons. */
-export function PlateView({ settings: initialSettings, modes, defaults: initialDefaults }: Props) {
+export function PlateView({ settings: initialSettings, modes, defaults: initialDefaults, localSlicer }: Props) {
   const { entries, ready, update, remove, clear } = usePlate();
   /** Toolheads can be re-read from the printer here; everything below uses this copy. */
   const [tools, setTools] = useState<ToolLoad[]>(initialSettings.tools);
@@ -248,15 +249,17 @@ export function PlateView({ settings: initialSettings, modes, defaults: initialD
             )}
           </section>
 
-          <div style={{ order: 4 }}>
-            <PrintOptionsPanel
-              value={options}
-              defaults={supportsOption.defaults}
-              onChange={supportsOption.onChange}
-              creatorSupports={creatorSupports}
-              onSaveDefaults={async (v) => setDefaults(await savePrintDefaults(v, defaults, creatorSupports))}
-            />
-          </div>
+          {localSlicer && (
+            <div style={{ order: 4 }}>
+              <PrintOptionsPanel
+                value={options}
+                defaults={supportsOption.defaults}
+                onChange={supportsOption.onChange}
+                creatorSupports={creatorSupports}
+                onSaveDefaults={async (v) => setDefaults(await savePrintDefaults(v, defaults, creatorSupports))}
+              />
+            </div>
+          )}
         </section>
 
         <aside className="col-side">
@@ -281,40 +284,46 @@ export function PlateView({ settings: initialSettings, modes, defaults: initialD
             {settings.printerConfigured && <ReadToolsButton onTools={setTools} />}
           </section>
 
-          <section className="panel" style={{ order: 3 }}>
-            <PresetPicker modes={modes} value={mode} onChange={setMode} />
-          </section>
+          {localSlicer && (
+            <section className="panel" style={{ order: 3 }}>
+              <PresetPicker modes={modes} value={mode} onChange={setMode} />
+            </section>
+          )}
 
-          <section className="panel" style={{ order: 5 }}>
-            <button type="button" className={`btn btn-lg${sliced && !stale ? "" : " btn-primary"}`} disabled={busy || !fits} onClick={slice}>
-              <LayersIcon size={20} /> {busy && !sending ? "Slicing…" : sliced || sending ? "Slice again" : bedCount > 1 ? `Slice ${bedCount} plates` : "Slice plate"}
-            </button>
-            {/* A multi-plate job has a send button per plate below, so a plate is always sent on purpose. */}
-            {!multi && (
-              <button type="button" className={`btn btn-lg${canSend || sending ? " btn-primary" : ""}`} disabled={!canSend || busy} onClick={() => sendExisting(1)}>
-                <SendIcon size={20} /> {sending ? "Sending…" : sent ? "Sent to printer" : "Send to printer"}
+          {localSlicer ? (
+            <section className="panel" style={{ order: 5 }}>
+              <button type="button" className={`btn btn-lg${sliced && !stale ? "" : " btn-primary"}`} disabled={busy || !fits} onClick={slice}>
+                <LayersIcon size={20} /> {busy && !sending ? "Slicing…" : sliced || sending ? "Slice again" : bedCount > 1 ? `Slice ${bedCount} plates` : "Slice plate"}
               </button>
-            )}
-            {!sliced && !busy && settings.printerConfigured && (
-              <p className="small muted" style={{ margin: 0 }}>
-                Slice first to check the time, filament and layers. Nothing is printed until you press Send.
-              </p>
-            )}
-            {bedCount > 1 && <p className="small muted">The U1 prints one plate at a time. Send the next plate from here once the bed is cleared.</p>}
-            {stale && (
-              <p className="small muted" style={{ margin: 0 }}>
-                You changed the plate or its settings since slicing. Slice again to send this version.
-              </p>
-            )}
-            {!settings.printerConfigured && (
-              <p className="small muted">
-                To print directly, add your printer address in <Link href="/settings">Settings</Link>. You can still slice and download.
-              </p>
-            )}
-            {submitError && <div className="notice error">{submitError}</div>}
-            {job && <JobProgress job={job} printerConfigured={settings.printerConfigured} tools={tools} />}
-            {job && multi && <JobPlates job={job} busy={busy || stale} printerConfigured={settings.printerConfigured} tools={tools} onSend={sendExisting} />}
-          </section>
+              {/* A multi-plate job has a send button per plate below, so a plate is always sent on purpose. */}
+              {!multi && (
+                <button type="button" className={`btn btn-lg${canSend || sending ? " btn-primary" : ""}`} disabled={!canSend || busy} onClick={() => sendExisting(1)}>
+                  <SendIcon size={20} /> {sending ? "Sending…" : sent ? "Sent to printer" : "Send to printer"}
+                </button>
+              )}
+              {!sliced && !busy && settings.printerConfigured && (
+                <p className="small muted" style={{ margin: 0 }}>
+                  Slice first to check the time, filament and layers. Nothing is printed until you press Send.
+                </p>
+              )}
+              {bedCount > 1 && <p className="small muted">The U1 prints one plate at a time. Send the next plate from here once the bed is cleared.</p>}
+              {stale && (
+                <p className="small muted" style={{ margin: 0 }}>
+                  You changed the plate or its settings since slicing. Slice again to send this version.
+                </p>
+              )}
+              {!settings.printerConfigured && (
+                <p className="small muted">
+                  To print directly, add your printer address in <Link href="/settings">Settings</Link>. You can still slice and download.
+                </p>
+              )}
+              {submitError && <div className="notice error">{submitError}</div>}
+              {job && <JobProgress job={job} printerConfigured={settings.printerConfigured} tools={tools} />}
+              {job && multi && <JobPlates job={job} busy={busy || stale} printerConfigured={settings.printerConfigured} tools={tools} onSend={sendExisting} />}
+            </section>
+          ) : (
+            <div className="notice" style={{ order: 5 }}>Local slicing is disabled.</div>
+          )}
         </aside>
       </div>
     </main>

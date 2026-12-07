@@ -13,6 +13,17 @@ type PublicSettings = {
   haUrl: string;
   haPlug: string;
   haTokenSet: boolean;
+  pancakeUrl: string;
+  pancakeTokenSet: boolean;
+  pancakePrinter: string;
+  pancakeImportMode: string;
+  printstashUrl: string;
+  printstashPublicUrl: string;
+  printstashTokenSet: boolean;
+  printstashCollection: string;
+  hubPublicUrl: string;
+  /** Fields set by environment variables, shown read-only. */
+  envLocked: string[];
   tools: ToolLoad[];
 };
 
@@ -23,11 +34,13 @@ export function SettingsView({
   filaments,
   printDefaults,
   builtinDefaults,
+  localSlicer,
 }: {
   initial: PublicSettings;
   filaments: string[];
   printDefaults: PrintOptions;
   builtinDefaults: PrintOptions;
+  localSlicer: boolean;
 }) {
   const [s, setS] = useState(initial);
   return (
@@ -37,7 +50,8 @@ export function SettingsView({
       <PrinterPanel s={s} onChange={setS} />
       <PowerPanel s={s} onChange={setS} />
       <ToolsPanel s={s} onChange={setS} filaments={filaments} />
-      <DefaultsPanel initial={printDefaults} builtin={builtinDefaults} />
+      <IntegrationsPanel s={s} onChange={setS} />
+      {localSlicer && <DefaultsPanel initial={printDefaults} builtin={builtinDefaults} />}
     </main>
   );
 }
@@ -406,6 +420,107 @@ function PowerPanel({ s, onChange }: { s: PublicSettings; onChange: (s: PublicSe
             </button>
           )}
         </div>
+      </form>
+      {result && <div className={`notice ${result.ok ? "ok" : "error"}`}>{result.text}</div>}
+    </section>
+  );
+}
+
+const INTEGRATION_FIELDS = [
+  { key: "pancakeUrl", label: "PancakeSlicer address", placeholder: "http://pancake:6868" },
+  { key: "pancakeToken", label: "PancakeSlicer token", secret: "pancakeTokenSet" },
+  { key: "pancakePrinter", label: "PancakeSlicer printer" },
+  {
+    key: "pancakeImportMode",
+    label: "PancakeSlicer import",
+    options: [
+      ["objects", "Objects only"],
+      ["settings", "Objects and settings"],
+      ["ask", "Ask each time"],
+    ],
+  },
+  { key: "printstashUrl", label: "PrintStash address", placeholder: "http://printstash:3000" },
+  { key: "printstashPublicUrl", label: "PrintStash address for your browser", placeholder: "Same as above" },
+  { key: "printstashToken", label: "PrintStash API key", secret: "printstashTokenSet" },
+  { key: "printstashCollection", label: "PrintStash collection (required with PrintStash)" },
+  { key: "hubPublicUrl", label: "This app's address for your browser", placeholder: "http://hub.lan:3000" },
+] as const;
+
+/** PancakeSlicer and PrintStash. Both are optional and add to what this app does. */
+function IntegrationsPanel({ s, onChange }: { s: PublicSettings; onChange: (s: PublicSettings) => void }) {
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const put = async (body: Record<string, string | null>) => {
+    setBusy(true);
+    setResult(null);
+    try {
+      onChange(await api<PublicSettings>("/api/settings", { method: "PUT", body: JSON.stringify(body) }));
+      setEdits({});
+      setResult({ ok: true, text: "Saved." });
+    } catch (e) {
+      setResult({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="panel">
+      <h2>Integrations</h2>
+      <p className="small muted" style={{ lineHeight: 1.5 }}>
+        Optional links to PancakeSlicer and PrintStash. Changing an address removes its saved token.
+      </p>
+      <form
+        style={{ display: "flex", flexDirection: "column", gap: 12 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void put(edits);
+        }}
+      >
+        {INTEGRATION_FIELDS.map((f) => {
+          const locked = s.envLocked.includes(f.key);
+          const tokenSet = "secret" in f && s[f.secret];
+          const value = edits[f.key] ?? ("secret" in f ? "" : s[f.key]);
+          const set = (v: string) => setEdits({ ...edits, [f.key]: v });
+          return (
+            <div key={f.key} className="field">
+              <label className="label" htmlFor={f.key}>
+                {f.label}
+                {locked && <span className="muted small"> · set by environment</span>}
+              </label>
+              {"options" in f ? (
+                <select id={f.key} className="select" value={value} disabled={locked} onChange={(e) => set(e.target.value)}>
+                  {f.options.map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id={f.key}
+                  className="input"
+                  type={"secret" in f ? "password" : "text"}
+                  autoComplete="off"
+                  readOnly={locked}
+                  placeholder={tokenSet ? "Saved. Paste a new one to replace it." : "placeholder" in f ? f.placeholder : ""}
+                  value={value}
+                  onChange={(e) => set(e.target.value)}
+                />
+              )}
+              {tokenSet && !locked && (
+                <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => void put({ [f.key]: null })}>
+                  Remove token
+                </button>
+              )}
+            </div>
+          );
+        })}
+        <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} disabled={busy || !Object.keys(edits).length}>
+          {busy ? "Saving…" : "Save integrations"}
+        </button>
       </form>
       {result && <div className={`notice ${result.ok ? "ok" : "error"}`}>{result.text}</div>}
     </section>

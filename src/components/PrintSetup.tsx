@@ -75,6 +75,8 @@ type Props = {
 
   /** False blocks slicing (for example without the Bambu login); `notice` says why. */
   canSlice: boolean;
+  /** False hides everything that slices on this server (HUB_LOCAL_SLICER). */
+  localSlicer?: boolean;
   notice?: ReactNode;
   /** Buttons next to "Slice only" (the original file). */
   extraActions?: ReactNode;
@@ -94,7 +96,7 @@ export function shortPreset(p: string) {
 }
 
 export function PrintSetup(props: Props) {
-  const { settings, modes, sourceKey, plates, plate, onPlate, slots, filamentCount, estimate } = props;
+  const { settings, modes, sourceKey, plates, plate, onPlate, slots, filamentCount, estimate, localSlicer = true } = props;
   // A 3MF's own settings come first: the screen starts as the file was set up, on the closest U1 preset.
   const profile = isEmptyProfile(props.fileProfile) ? null : props.fileProfile!;
   const fileMode = profile?.mode && modes.some((m) => m.key === profile.mode) ? profile.mode : undefined;
@@ -245,7 +247,7 @@ export function PrintSetup(props: Props) {
       {/* On phones the two columns merge into one; `order` puts the title, preset and print button right after the pictures. */}
       <section className="col-main">
         {props.media}
-        <div style={{ order: 5 }}>
+        {localSlicer && <div style={{ order: 5 }}>
           <PrintOptionsPanel
             value={options}
             defaults={supportsOption.defaults}
@@ -260,7 +262,7 @@ export function PrintSetup(props: Props) {
               setDefaults(await savePrintDefaults(own, defaults, props.creatorSupports));
             }}
           />
-        </div>
+        </div>}
         {props.footer}
       </section>
 
@@ -305,7 +307,7 @@ export function PrintSetup(props: Props) {
             </div>
           )}
 
-          <PresetPicker modes={modes} value={mode} onChange={setMode} fileMode={fileMode} fileLayer={profile?.layerHeight} />
+          {localSlicer && <PresetPicker modes={modes} value={mode} onChange={setMode} fileMode={fileMode} fileLayer={profile?.layerHeight} />}
           {profile?.notes.map((n) => (
             <p key={n} className="small muted" style={{ margin: 0 }}>
               {n}
@@ -335,7 +337,7 @@ export function PrintSetup(props: Props) {
               </div>
             )}
           </div>
-          <p className="small muted">The exact U1 time, weight and price appear after slicing. Prices per kilo are set with each toolhead in Settings.</p>
+          {localSlicer && <p className="small muted">The exact U1 time, weight and price appear after slicing. Prices per kilo are set with each toolhead in Settings.</p>}
 
           <h2 style={{ marginTop: 4 }}>{slots.some((s) => s.color) ? "Colors → toolheads" : "Toolhead"}</h2>
           <p className="small muted">
@@ -380,42 +382,52 @@ export function PrintSetup(props: Props) {
 
         <section className="panel" style={{ order: 7 }}>
           {props.notice}
-          <button type="button" className={`btn btn-lg${sliced && !stale ? "" : " btn-primary"}`} disabled={blocked} onClick={slice}>
-            <LayersIcon size={20} /> {busy && !sending ? "Slicing…" : sliced || sending ? "Slice again" : "Slice for U1"}
-          </button>
-          <button type="button" className={`btn btn-lg${canSend || sending ? " btn-primary" : ""}`} disabled={!canSend || busy} onClick={sendExisting}>
-            <SendIcon size={20} /> {sending ? "Sending…" : sent ? "Sent to printer" : "Send to printer"}
-          </button>
-          {!sliced && !busy && settings.printerConfigured && (
-            <p className="small muted" style={{ margin: 0 }}>
-              Slice first to check the time, filament and layers. Nothing is printed until you press Send to printer.
-            </p>
-          )}
-          {stale && !sent && (
-            <p className="small muted" style={{ margin: 0 }}>
-              You changed the settings since slicing. Slice again to send this version.
-            </p>
-          )}
-          {props.canSlice && !settings.printerConfigured && (
-            <p className="small muted">
-              To print directly, add your printer address in <Link href="/settings">Settings</Link>. You can still slice and download.
-            </p>
+          {localSlicer ? (
+            <>
+            <button type="button" className={`btn btn-lg${sliced && !stale ? "" : " btn-primary"}`} disabled={blocked} onClick={slice}>
+              <LayersIcon size={20} /> {busy && !sending ? "Slicing…" : sliced || sending ? "Slice again" : "Slice for U1"}
+            </button>
+            <button type="button" className={`btn btn-lg${canSend || sending ? " btn-primary" : ""}`} disabled={!canSend || busy} onClick={sendExisting}>
+              <SendIcon size={20} /> {sending ? "Sending…" : sent ? "Sent to printer" : "Send to printer"}
+            </button>
+            {!sliced && !busy && settings.printerConfigured && (
+              <p className="small muted" style={{ margin: 0 }}>
+                Slice first to check the time, filament and layers. Nothing is printed until you press Send to printer.
+              </p>
+            )}
+            {stale && !sent && (
+              <p className="small muted" style={{ margin: 0 }}>
+                You changed the settings since slicing. Slice again to send this version.
+              </p>
+            )}
+            {props.canSlice && !settings.printerConfigured && (
+              <p className="small muted">
+                To print directly, add your printer address in <Link href="/settings">Settings</Link>. You can still slice and download.
+              </p>
+            )}
+            </>
+          ) : (
+            <div className="notice">Local slicing is disabled.</div>
           )}
           {props.extraActions}
-          <div style={{ display: "grid", gridTemplateColumns: plates.length > 1 ? "repeat(2, minmax(0, 1fr))" : "1fr", gap: 8 }}>
-            <button type="button" className="btn" onClick={() => addToPlate(false)} disabled={plateState === "adding"}>
-              <PlateIcon size={16} /> {plateState === "added" ? "Added · add another" : plates.length > 1 ? `Add plate ${plate}` : "Add to plate"}
-            </button>
-            {plates.length > 1 && (
-              <button type="button" className="btn" onClick={() => addToPlate(true)} disabled={plateState === "adding"}>
-                <PlateIcon size={16} /> Add all {plates.length} plates
+          {localSlicer && (
+            <>
+            <div style={{ display: "grid", gridTemplateColumns: plates.length > 1 ? "repeat(2, minmax(0, 1fr))" : "1fr", gap: 8 }}>
+              <button type="button" className="btn" onClick={() => addToPlate(false)} disabled={plateState === "adding"}>
+                <PlateIcon size={16} /> {plateState === "added" ? "Added · add another" : plates.length > 1 ? `Add plate ${plate}` : "Add to plate"}
               </button>
+              {plates.length > 1 && (
+                <button type="button" className="btn" onClick={() => addToPlate(true)} disabled={plateState === "adding"}>
+                  <PlateIcon size={16} /> Add all {plates.length} plates
+                </button>
+              )}
+            </div>
+            {plateState === "added" && (
+              <p className="small" style={{ margin: 0 }}>
+                On the plate with your other picks. <Link href="/plate">Open the plate ({plateList.entries.length})</Link>
+              </p>
             )}
-          </div>
-          {plateState === "added" && (
-            <p className="small" style={{ margin: 0 }}>
-              On the plate with your other picks. <Link href="/plate">Open the plate ({plateList.entries.length})</Link>
-            </p>
+            </>
           )}
           {tooBig && <div className="notice error">At {size}% the model does not fit the U1. Make it smaller in Size &amp; preview.</div>}
           {error && <div className="notice error">{error}</div>}

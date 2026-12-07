@@ -1,14 +1,17 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { createJob } from "@/lib/jobs.ts";
 import { listPlate } from "@/lib/plate.ts";
 import { PRINT_MODES, type PrintMode, type PrintOptions } from "@/lib/slicer.ts";
 import { cleanOptions, printDefaults } from "@/lib/printDefaults.ts";
-import { errorResponse, readJson } from "@/lib/http.ts";
+import { errorResponse, readJson, slicerDisabled } from "@/lib/http.ts";
 
 type Body = { mode?: string; options?: Partial<PrintOptions>; send?: boolean };
 
 /** Slices everything on the plate, on as many U1 plates as needed, and optionally sends the first one to the printer. */
 export async function POST(req: Request) {
+  await connection();
+  const disabled = slicerDisabled();
+  if (disabled) return disabled;
   const b = await readJson<Body>(req);
   const entries = listPlate();
   if (!entries.length) return NextResponse.json({ error: "The plate is empty. Add models from their pages first." }, { status: 400 });

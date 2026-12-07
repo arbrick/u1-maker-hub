@@ -15,6 +15,7 @@ type Props = {
   defaults: PrintOptions;
   /** Upload to open, from ?id= in the address. */
   initialId: string | null;
+  localSlicer: boolean;
 };
 
 function megabytes(bytes: number) {
@@ -45,7 +46,7 @@ function sendFile(file: File, onProgress: (fraction: number) => void): Promise<U
 }
 
 /** Upload an STL or 3MF, then the same print screen as a MakerWorld model: check, size, preset, slice, print or add to the plate. */
-export function UploadView({ settings, modes, defaults, initialId }: Props) {
+export function UploadView({ settings, modes, defaults, initialId, localSlicer }: Props) {
   const [recent, setRecent] = useState<Upload[]>([]);
   const [upload, setUpload] = useState<Upload | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -233,6 +234,7 @@ export function UploadView({ settings, modes, defaults, initialId }: Props) {
         creatorSupports={project?.supports ?? null}
         fileProfile={project?.profile}
         canSlice
+        localSlicer={localSlicer}
         slice={(s, send) =>
           api<Job>("/api/jobs", {
             method: "POST",

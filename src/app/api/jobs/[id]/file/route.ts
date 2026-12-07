@@ -1,13 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
-import { NextResponse, type NextRequest } from "next/server";
+import { connection, NextResponse, type NextRequest } from "next/server";
 import { getJob } from "@/lib/jobs.ts";
+import { slicerDisabled } from "@/lib/http.ts";
 
 /**
  * Downloads a job's output: ?kind=gcode (first plate) or ?kind=3mf (sliced U1 project).
  * Add &plate=N for U1 plate N of a job printed on several plates.
  */
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/jobs/[id]/file">) {
+  await connection();
+  const disabled = slicerDisabled();
+  if (disabled) return disabled;
   const { id } = await ctx.params;
   const job = getJob(id);
   if (!job) return NextResponse.json({ error: "Job not found." }, { status: 404 });

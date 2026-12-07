@@ -1,21 +1,31 @@
-import { NextResponse } from "next/server";
-import { publicSettings, writeSettings } from "@/lib/store.ts";
-import { readJson } from "@/lib/http.ts";
+import { connection, NextResponse } from "next/server";
+import { publicSettings, readSettings, writeSettings } from "@/lib/store.ts";
+import { errorResponse, readJson } from "@/lib/http.ts";
 import { DEFAULT_OPTIONS, type PrintOptions, type ToolLoad } from "@/lib/slicer.ts";
 import { cleanOptions } from "@/lib/printDefaults.ts";
 import { cleanTopCover } from "@/lib/topCover.ts";
 import { DEFAULT_PRICE_PER_KG } from "@/lib/format.ts";
 import { isPlugRef } from "@/lib/homeassistant.ts";
+import { assertSameSite } from "@/lib/csrf.ts";
+import { integrationPatch } from "@/lib/integrations.ts";
 
 export async function GET() {
+  await connection();
   return NextResponse.json(publicSettings());
 }
 
 /**
  * Saves the printer address, the Home Assistant plug, what is loaded in each toolhead, with its price, and the default print options.
+
+ * PancakeSlicer and PrintStash settings are handled by integrations.ts.
  * The Bambu token is managed by /api/auth/token. An empty Home Assistant token keeps the saved one; null removes it.
  */
 export async function PUT(req: Request) {
+  try {
+    assertSameSite(req, { json: true });
+  } catch (err) {
+    return errorResponse(err);
+  }
   const body = await readJson<{ printerHost?: string; tools?: ToolLoad[]; haUrl?: string; haToken?: string | null; haPlug?: string; printDefaults?: unknown; topCover?: unknown }>(req);
   const patch: Parameters<typeof writeSettings>[0] = {};
   if (body.topCover === null) patch.topCover = {};
@@ -59,6 +69,8 @@ export async function PUT(req: Request) {
       };
     });
   }
-  writeSettings(patch);
+  const integrations = integrationPatch(body, readSettings());
+  if ("error" in integrations) return NextResponse.json({ error: integrations.error, code: "invalid_request" }, { status: 400 });
+  writeSettings({ ...patch, ...integrations.patch });
   return NextResponse.json(publicSettings());
 }

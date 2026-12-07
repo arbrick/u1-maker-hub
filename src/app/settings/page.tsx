@@ -4,6 +4,7 @@ import { publicSettings } from "@/lib/store.ts";
 import { u1Filaments } from "@/lib/profiles.ts";
 import { DEFAULT_OPTIONS } from "@/lib/slicer.ts";
 import { printDefaults } from "@/lib/printDefaults.ts";
+import { localSlicer } from "@/lib/localSlicer.ts";
 import { SettingsView } from "@/components/SettingsView";
 
 export const metadata = { title: "Settings · U1 Maker Hub" };
@@ -25,5 +26,13 @@ async function SettingsContent() {
   } catch {
     filaments = [];
   }
-  return <SettingsView initial={publicSettings()} filaments={filaments} printDefaults={printDefaults()} builtinDefaults={DEFAULT_OPTIONS} />;
+  return (
+    <SettingsView
+      initial={publicSettings()}
+      filaments={filaments}
+      printDefaults={printDefaults()}
+      builtinDefaults={DEFAULT_OPTIONS}
+      localSlicer={localSlicer().enabled}
+    />
+  );
 }
