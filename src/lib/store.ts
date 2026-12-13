@@ -27,6 +27,7 @@ export type Settings = {
   /** The URL the token was saved for. */
   pancakeTokenUrl?: string;
   pancakePrinter?: string;
+  pancakeProcess?: string;
   pancakeImportMode?: ImportMode;
   printstashUrl?: string;
   printstashPublicUrl?: string;

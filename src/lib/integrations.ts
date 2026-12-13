@@ -11,6 +11,7 @@ const ENV_NAMES = {
   pancakeUrl: "PANCAKE_URL",
   pancakeToken: "PANCAKE_TOKEN",
   pancakePrinter: "PANCAKE_PRINTER",
+  pancakeProcess: "PANCAKE_PROCESS",
   pancakeImportMode: "PANCAKE_IMPORT_MODE",
   printstashUrl: "PRINTSTASH_URL",
   printstashPublicUrl: "PRINTSTASH_PUBLIC_URL",
@@ -23,7 +24,7 @@ export type IntegrationField = keyof typeof ENV_NAMES;
 type Env = Record<string, string | undefined>;
 
 const URL_FIELDS = ["pancakeUrl", "printstashUrl", "printstashPublicUrl", "hubPublicUrl"] as const;
-const TEXT_FIELDS = ["pancakePrinter", "printstashCollection"] as const;
+const TEXT_FIELDS = ["pancakePrinter", "pancakeProcess", "printstashCollection"] as const;
 const TOKENS = [
   { token: "pancakeToken", url: "pancakeUrl", boundTo: "pancakeTokenUrl" },
   { token: "printstashToken", url: "printstashUrl", boundTo: "printstashTokenUrl" },
@@ -57,6 +58,7 @@ export function integrationConfig(settings: Settings, env: Env = process.env) {
     pancakeUrl: cleanUrl(value("pancakeUrl")),
     pancakeToken: token(TOKENS[0]),
     pancakePrinter: value("pancakePrinter") || DEFAULT_PANCAKE_PRINTER,
+    pancakeProcess: value("pancakeProcess"),
     pancakeImportMode: (IMPORT_MODES as readonly string[]).includes(mode) ? (mode as ImportMode) : "objects",
     printstashUrl,
     printstashPublicUrl: cleanUrl(value("printstashPublicUrl")) || printstashUrl,
@@ -74,7 +76,7 @@ export function integrationsState(settings: Settings, env: Env = process.env) {
   return {
     slim: !slicerInstalled(),
     local_slicer: localSlicer(env),
-    pancake: { configured: pancake, printer: pancake ? c.pancakePrinter : null, import_mode: c.pancakeImportMode },
+    pancake: { configured: pancake, printer: pancake ? c.pancakePrinter : null, process: pancake && c.pancakeProcess ? c.pancakeProcess : null, import_mode: c.pancakeImportMode },
     printstash: { configured: printstash, public_url: printstash ? c.printstashPublicUrl : null },
   };
 }
@@ -90,6 +92,7 @@ export function publicIntegrations(settings: Settings, env: Env = process.env) {
     pancakeUrl: c.pancakeUrl,
     pancakeTokenSet: Boolean(c.pancakeToken),
     pancakePrinter: c.pancakePrinter,
+    pancakeProcess: c.pancakeProcess,
     pancakeImportMode: c.pancakeImportMode,
     printstashUrl: c.printstashUrl,
     // Only what was set: an empty field follows the URL.

@@ -16,7 +16,7 @@ export function handoffMeta(c: Config, input: HandoffInput, title: string, mode:
       ...(c.hubPublicUrl ? { url: `${c.hubPublicUrl}/model/${input.designId}` } : {}),
     },
     ref: stored ? { model_id: stored.model_id, file_id: stored.file_id } : { design_id: input.designId, instance_id: input.instanceId },
-    import: { mode, printer: c.pancakePrinter, new_project: true },
+    import: { mode, printer: c.pancakePrinter, ...(c.pancakeProcess ? { process: c.pancakeProcess } : {}), new_project: true },
     // PancakeSlicer must know its PrintStash destination by this id.
     ...(stored || c.printstashUrl ? { return: { destination: "printstash" } } : {}),
   };

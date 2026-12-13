@@ -16,6 +16,7 @@ type PublicSettings = {
   pancakeUrl: string;
   pancakeTokenSet: boolean;
   pancakePrinter: string;
+  pancakeProcess: string;
   pancakeImportMode: string;
   printstashUrl: string;
   printstashPublicUrl: string;
@@ -429,6 +430,7 @@ const INTEGRATION_FIELDS = [
   { key: "pancakeUrl", label: "PancakeSlicer address", placeholder: "http://pancake:6868" },
   { key: "pancakeToken", label: "PancakeSlicer token", secret: "pancakeTokenSet" },
   { key: "pancakePrinter", label: "PancakeSlicer printer" },
+  { key: "pancakeProcess", label: "PancakeSlicer print profile" },
   {
     key: "pancakeImportMode",
     label: "PancakeSlicer import",

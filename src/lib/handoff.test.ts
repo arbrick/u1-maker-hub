@@ -187,6 +187,21 @@ test("a direct handoff refers to the MakerWorld ids and skips PrintStash", async
   golden("hub-direct-minimal", pancake.received[1].form!);
 });
 
+test("the print profile is carried only when configured", async () => {
+  process.env.PANCAKE_PROCESS = "0.20mm Standard";
+  try {
+    for (const via of ["printstash", "direct"]) {
+      assert.equal((await post(pancakeRoute, { designId: 400, instanceId: 401, via })).status, 200);
+      const meta = JSON.parse(String(pancake.received.at(-1)!.form!.get("meta")));
+      assert.deepEqual(meta.import, { mode: "objects", printer: "Snapmaker U1 (0.4 nozzle)", process: "0.20mm Standard", new_project: true });
+    }
+  } finally {
+    delete process.env.PANCAKE_PROCESS;
+  }
+  assert.equal((await post(pancakeRoute, { designId: 400, instanceId: 401 })).status, 200);
+  assert.equal("process" in JSON.parse(String(pancake.received.at(-1)!.form!.get("meta"))).import, false);
+});
+
 test("cross-site, malformed and unconfigured requests are refused", async () => {
   const body = { designId: 300, instanceId: 301 };
   for (const route of [printstashRoute, pancakeRoute]) {
