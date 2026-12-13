@@ -38,13 +38,16 @@ test("GET /api/integrations follows the environment at runtime", async () => {
   assert.deepEqual(await (await GET()).json(), {
     slim: false,
     local_slicer: { enabled: true },
-    pancake: { configured: false, printer: null, import_mode: "objects" },
+    pancake: { configured: false, printer: null, process: null, import_mode: "objects" },
     printstash: { configured: false, public_url: null },
   });
   Object.assign(process.env, { PANCAKE_URL: "http://pancake:6868", PRINTSTASH_URL: "http://ps:3000", PRINTSTASH_COLLECTION: "Hub" });
   const both = await (await GET()).json();
   assert.deepEqual(both.local_slicer, { enabled: true }, "Pancake does not disable slicing");
-  assert.deepEqual(both.pancake, { configured: true, printer: "Snapmaker U1 (0.4 nozzle)", import_mode: "objects" });
+  assert.deepEqual(both.pancake, { configured: true, printer: "Snapmaker U1 (0.4 nozzle)", process: null, import_mode: "objects" });
+  process.env.PANCAKE_PROCESS = "0.20mm Standard";
+  assert.equal((await (await GET()).json()).pancake.process, "0.20mm Standard");
+  delete process.env.PANCAKE_PROCESS;
   assert.deepEqual(both.printstash, { configured: true, public_url: "http://ps:3000" });
   process.env.HUB_LOCAL_SLICER = "off";
   delete process.env.PRINTSTASH_COLLECTION;
@@ -121,4 +124,10 @@ test("the CDN override replaces only the host", () => {
   process.env.MAKERWORLD_CDN_BASE = "http://mock:9/";
   assert.equal(cdnUrl(link), "http://mock:9/a/b.3mf?sig=1%2F2");
   delete process.env.MAKERWORLD_CDN_BASE;
+});
+
+test("the print profile is a trimmed optional text setting", () => {
+  assert.equal(integrationConfig(base, {}).pancakeProcess, "");
+  assert.equal(patched({ pancakeProcess: "  0.20mm Standard " }).pancakeProcess, "0.20mm Standard");
+  assert.equal(integrationConfig({ ...base, pancakeProcess: "A" }, { PANCAKE_PROCESS: "B" }).pancakeProcess, "B");
 });
