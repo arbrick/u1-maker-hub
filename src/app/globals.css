@@ -791,6 +791,26 @@ img {
   padding: 16px 0;
   border-top: 1px solid #f1f2f4;
 }
+/* A setting changed by hand: a bar on the left, and what it was under its text. */
+.opt-row.changed {
+  border-left: 3px solid var(--warn-ink);
+  padding-left: 12px;
+}
+.opt-was {
+  font-size: 13px;
+  color: var(--warn-ink);
+  line-height: 1.5;
+}
+.opt-undo {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
 .opt-text {
   flex: 1 1 320px;
   min-width: 0;
@@ -1178,6 +1198,14 @@ thead th {
   gap: 8px;
   padding: 10px 12px;
   background: var(--surface-2);
+  border-radius: 10px;
+}
+.queue-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
 }
 .stepper {

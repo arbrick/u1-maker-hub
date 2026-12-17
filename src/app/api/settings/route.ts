@@ -3,6 +3,7 @@ import { publicSettings, readSettings, writeSettings } from "@/lib/store.ts";
 import { errorResponse, readJson } from "@/lib/http.ts";
 import { DEFAULT_OPTIONS, type PrintOptions, type ToolLoad } from "@/lib/slicer.ts";
 import { cleanOptions } from "@/lib/printDefaults.ts";
+import { cleanTopCover } from "@/lib/topCover.ts";
 import { DEFAULT_PRICE_PER_KG } from "@/lib/format.ts";
 import { isPlugRef } from "@/lib/homeassistant.ts";
 import { assertSameSite } from "@/lib/csrf.ts";
@@ -25,8 +26,10 @@ export async function PUT(req: Request) {
   } catch (err) {
     return errorResponse(err);
   }
-  const body = await readJson<{ printerHost?: string; tools?: ToolLoad[]; haUrl?: string; haToken?: string | null; haPlug?: string; printDefaults?: unknown }>(req);
+  const body = await readJson<{ printerHost?: string; tools?: ToolLoad[]; haUrl?: string; haToken?: string | null; haPlug?: string; printDefaults?: unknown; topCover?: unknown }>(req);
   const patch: Parameters<typeof writeSettings>[0] = {};
+  if (body.topCover === null) patch.topCover = {};
+  else if (body.topCover !== undefined) patch.topCover = cleanTopCover(body.topCover);
   // Only what differs from the built-in defaults is kept, so later changes to those still apply. null resets.
   if (body.printDefaults === null) patch.printDefaults = {};
   else if (body.printDefaults !== undefined) {

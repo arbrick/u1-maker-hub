@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { kindFromName, listUploads, MAX_UPLOAD_BYTES, saveUpload } from "@/lib/uploads.ts";
+import { kindFromName, listUploads, MAX_UPLOAD_BYTES, saveUpload, withProfile } from "@/lib/uploads.ts";
 
 export async function GET() {
-  return NextResponse.json(listUploads());
+  return NextResponse.json(await Promise.all(listUploads().map(withProfile)));
 }
 
 /**

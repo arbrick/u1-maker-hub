@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import JSZip from "jszip";
-import { footprint, U1_BED } from "./packing.ts";
+import { U1_BED } from "./packing.ts";
 import { isNoOrient, orientedBox, orientMat, type Orient } from "./orient.ts";
 
 /**
@@ -289,12 +289,11 @@ export function isIdentity(t: PlateTransform) {
 }
 
 /**
- * How far to move a plate's objects so they sit on that plate of the U1. OrcaSlicer lays plates out
- * in a grid of ceil(√count) columns, 1.2 bed sizes apart. A project made for a smaller printer keeps
- * its own grid, so its plate 2 and later land between the U1 plates and the slicer refuses them.
- * Objects already on the U1 plate do not move.
+ * The centre of a plate of the U1 in project coordinates. OrcaSlicer lays plates out in a grid of
+ * ceil(√count) columns, 1.2 bed sizes apart. A project made for another printer keeps its own grid
+ * and its own bed centre, so its pieces must be moved onto the U1 plate.
  */
-function shiftOntoU1Plate(p: Project, plate: number, cx: number, cy: number, w: number, d: number): [number, number] {
+function u1PlateCentre(p: Project, plate: number): [number, number] {
   const count = Math.max(p.plates.size, plate, 1);
   const root = Math.sqrt(count);
   const cols = root > Math.round(root) ? Math.round(root) + 1 : Math.round(root);
@@ -303,29 +302,29 @@ function shiftOntoU1Plate(p: Project, plate: number, cx: number, cy: number, w: 
   const i = plate - 1;
   const x0 = (i % cols) * bedW * 1.2 + U1_BED.minX;
   const y0 = -Math.floor(i / cols) * bedD * 1.2 + U1_BED.minY;
-  const inside = cx - w / 2 >= x0 && cx + w / 2 <= x0 + bedW && cy - d / 2 >= y0 && cy + d / 2 <= y0 + bedD;
-  return inside ? [0, 0] : [x0 + bedW / 2 - cx, y0 + bedD / 2 - cy];
+  return [x0 + bedW / 2, y0 + bedD / 2];
 }
 
 /**
  * Turns the pieces on a plate to the chosen orientation, then scales and rotates them as one piece
- * around the centre of their footprint, resting on the bed, and moves them onto the matching U1
- * plate when they are not there already. Only build item transforms change, so plates, colours and
- * per-part settings survive. Plate 0 means every item, which is never moved. Returns the project
- * with its build items where they now are.
+ * around the centre of their footprint, resting on the bed, and centres them on the matching U1
+ * plate, as the preview shows them. Only build item transforms change, so plates, colours and
+ * per-part settings survive. Plate 0 means every item of a multi-plate project, which is never moved.
+ * Returns the project with its build items where they now are.
  */
 export async function transformPlate(zip: JSZip, file: string, plate: number, t: PlateTransform): Promise<Project> {
   const p = await loadProject(file);
   const picked = itemsOnPlate(p, plate);
   const mesh = plateMesh(p, plate);
-  // The footprint stays where the creator put it; the box after the orientation sets what moves there.
   const [minX, minY, minZ, maxX, maxY] = mesh.bbox;
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
+  // The box after the orientation sets what moves to the centre of the U1 plate.
   const box = orientedBox(mesh.positions, t.orient, mesh.bbox);
-  const [w, d] = footprint(box, t.scale, t.rotation);
-  const [dx, dy] = plate > 0 ? shiftOntoU1Plate(p, plate, cx, cy, w, d) : [0, 0];
-  if (isIdentity(t) && !dx && !dy) return p;
+  const centred = plate > 0 || p.plates.size <= 1;
+  const [tx, ty] = centred ? u1PlateCentre(p, Math.max(1, plate)) : [cx, cy];
+  const [dx, dy] = [tx - cx, ty - cy];
+  if (isIdentity(t) && Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return p;
   const a = (-t.rotation * Math.PI) / 180;
   const s = t.scale;
   const [cos, sin] = [Math.cos(a) * s, Math.sin(a) * s];

@@ -6,6 +6,7 @@ import { checkStl, parseStl, stlTo3mf, type StlReport } from "./stl.ts";
 import { encodeMesh } from "./meshFile.ts";
 import { loadProject, plateMesh } from "./geometry.ts";
 import { readProject, type ProjectInfo } from "./threemf.ts";
+import { PROFILE_VERSION, type FileProfile } from "./fileProfile.ts";
 
 /**
  * Models people upload themselves, each in data/uploads/<id>/ with its check report and preview mesh:
@@ -23,6 +24,8 @@ export type UploadProject = {
   plates: { index: number; name: string; report: StlReport }[];
   filaments: { color: string; type: string }[];
   supports: ProjectInfo["supports"];
+  /** The project's print settings; missing on 3MFs uploaded before they were read (see withProfile). */
+  profile?: FileProfile;
 };
 
 export type Upload = {
@@ -114,7 +117,21 @@ async function check3mf(file: string, dir: string, data: Buffer): Promise<Upload
     plates,
     filaments: info.filaments.map((f) => ({ color: f.color, type: f.type })),
     supports: info.supports,
+    profile: info.profile,
   };
+}
+
+/** The upload with its 3MF print settings, read again and saved when they are missing or from an older reader. */
+export async function withProfile(upload: Upload): Promise<Upload> {
+  if (uploadKind(upload) !== "3mf" || !upload.project || upload.project.profile?.version === PROFILE_VERSION) return upload;
+  try {
+    const { profile } = await readProject(path.join(dirFor(upload.id), "model.3mf"));
+    const next: Upload = { ...upload, project: { ...upload.project, profile } };
+    fs.writeFileSync(path.join(dirFor(upload.id), "upload.json"), JSON.stringify(next, null, 2));
+    return next;
+  } catch {
+    return upload;
+  }
 }
 
 export function getUpload(id: string): Upload | null {

@@ -7,6 +7,8 @@ import type { Job } from "@/lib/jobs.ts";
 import { api, duration, inkFor } from "@/lib/format";
 import { PauseIcon, PlayIcon, PowerIcon, StopIcon } from "./Icons";
 import { CameraView } from "./CameraView";
+import { Slider } from "./Slider";
+import { TopCoverPanel } from "./TopCoverPanel";
 
 type StatusResponse =
   | (PrinterStatus & { configured: true; history?: HistoryItem[] })
@@ -267,6 +269,8 @@ export function PrinterView() {
             </section>
           )}
 
+          {s && <TopCoverPanel status={s} pending={pending} act={act} style={{ order: 4 }} />}
+
           {s && (
             <section className="panel" style={{ order: 5 }}>
               <h2>Machine</h2>
@@ -358,39 +362,5 @@ function ToolRow({ tool, onSet, disabled }: { tool: ToolState; onSet: (v: number
         </button>
       )}
     </div>
-  );
-}
-
-function Slider({ label, unit, min, max, step, value, onCommit }: { label: string; unit: string; min: number; max: number; step: number; value: number; onCommit: (v: number) => void }) {
-  const [draft, setDraft] = useState<number | null>(null);
-  const shown = draft ?? value;
-  const id = label.replace(/\s+/g, "-").toLowerCase();
-  return (
-    <label className="field" htmlFor={id}>
-      <span style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
-        <span style={{ fontWeight: 500 }}>{label}</span>
-        <strong>
-          {shown}
-          {unit}
-        </strong>
-      </span>
-      <input
-        id={id}
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={shown}
-        onChange={(e) => setDraft(Number(e.target.value))}
-        onPointerUp={() => {
-          if (draft != null) onCommit(draft);
-          setDraft(null);
-        }}
-        onKeyUp={() => {
-          if (draft != null) onCommit(draft);
-          setDraft(null);
-        }}
-      />
-    </label>
   );
 }

@@ -196,7 +196,7 @@ export function UploadView({ settings, modes, defaults, initialId, localSlicer }
             <h1 style={{ margin: 0, fontSize: 24, lineHeight: 1.25, overflowWrap: "anywhere" }}>{upload.name}</h1>
             <p className="small muted" style={{ margin: 0 }}>
               {project
-                ? `3MF project${project.printer ? ` made for ${project.printer}` : ""}. Its printer settings are replaced by U1 presets; geometry, plates and colours are kept.`
+                ? `3MF project${project.printer ? ` made for ${project.printer}` : ""}. Its print settings (layers, infill, walls, brim…) are shown below as the file sets them; the printer settings are replaced by a U1 preset. Geometry, plates and colours are kept.`
                 : "STL model, printed in one colour with U1 presets."}
             </p>
             <div className="estimates">
@@ -232,6 +232,7 @@ export function UploadView({ settings, modes, defaults, initialId, localSlicer }
         baseSize={report.size as [number, number, number]}
         // A 3MF keeps its creator's supports, like a MakerWorld profile; an STL has none to keep.
         creatorSupports={project?.supports ?? null}
+        fileProfile={project?.profile}
         canSlice
         localSlicer={localSlicer}
         slice={(s, send) =>

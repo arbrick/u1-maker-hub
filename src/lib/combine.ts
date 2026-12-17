@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import JSZip from "jszip";
 import { attr, formatMat, itemsOnPlate, loadProject, mul, plateMesh, remapPaint, type Mat, type PlateTransform, type Project } from "./geometry.ts";
-import { footprint, packBeds } from "./packing.ts";
+import { footprint, multiTool, packBeds } from "./packing.ts";
 import { orientedBox, orientMat } from "./orient.ts";
 
 /**
@@ -36,7 +36,7 @@ const uuid = () => crypto.randomUUID();
 export class PlateFitError extends Error {}
 
 /** Writes plate-1.3mf, plate-2.3mf… in `dir`, one per U1 plate, and returns their paths in order. */
-export async function combineProjects(sources: CombineSource[], dir: string) {
+export async function combineProjects(sources: CombineSource[], dir: string, compact = false) {
   if (!sources.length) throw new Error("The plate is empty.");
   const projects: Project[] = [];
   for (const s of sources) projects.push(await loadProject(s.file));
@@ -48,7 +48,11 @@ export async function combineProjects(sources: CombineSource[], dir: string) {
     return { bbox, size: footprint(bbox, s.transform.scale, s.transform.rotation) };
   });
   const copies = sources.flatMap((s, k) => Array.from({ length: Math.max(1, s.copies) }, () => k));
-  const places = packBeds(copies.map((k) => ({ w: groups[k].size[0], d: groups[k].size[1], bed: sources[k].bed })));
+  // Each model gets its own U1 plates and only its copies share one, unless the plates are compacted.
+  // The prime tower corner is kept free only around models that print with several toolheads.
+  const places = packBeds(
+    copies.map((k) => ({ w: groups[k].size[0], d: groups[k].size[1], bed: sources[k].bed, group: compact ? 0 : k, tower: multiTool(sources[k].filamentToTool) })),
+  );
   const missing = [...new Set(copies.filter((_, c) => !places[c]).map((k) => sources[k].title))];
   if (missing.length) throw new PlateFitError(`Too big for the U1 bed: ${missing.join(", ")}. Make these models smaller or rotate them.`);
 

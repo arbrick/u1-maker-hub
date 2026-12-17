@@ -8,6 +8,7 @@ import type { CheckLevel } from "@/lib/stl.ts";
 import type { MeshData } from "@/lib/previewMesh";
 import type { NewPlateEntry } from "@/lib/usePlate";
 import type { Orient } from "@/lib/orient";
+import { isEmptyProfile, type FileProfile } from "@/lib/fileProfile";
 import { api, duration, euros, inkFor, matchColors, printPrice, slicedPrice } from "@/lib/format";
 import { footprint, U1_BED } from "@/lib/packing";
 import { usePlate } from "@/lib/usePlate";
@@ -69,6 +70,8 @@ type Props = {
   /** Width, depth and height at 100 %, to tell before the preview loads whether it fits. */
   baseSize?: [number, number, number];
   creatorSupports: PrintOptions["supports"] | null;
+  /** The print settings saved in the file (an uploaded 3MF): the screen starts from them. */
+  fileProfile?: FileProfile | null;
 
   /** False blocks slicing (for example without the Bambu login); `notice` says why. */
   canSlice: boolean;
@@ -94,14 +97,20 @@ export function shortPreset(p: string) {
 
 export function PrintSetup(props: Props) {
   const { settings, modes, sourceKey, plates, plate, onPlate, slots, filamentCount, estimate, localSlicer = true } = props;
-  const [mode, setMode] = useState(modes[0]?.key ?? "fast");
+  // A 3MF's own settings come first: the screen starts as the file was set up, on the closest U1 preset.
+  const profile = isEmptyProfile(props.fileProfile) ? null : props.fileProfile!;
+  const fileMode = profile?.mode && modes.some((m) => m.key === profile.mode) ? profile.mode : undefined;
+  const startMode = fileMode ?? modes[0]?.key ?? "fast";
+  const fileKeys = profile ? ([...Object.keys(profile.options), ...(props.creatorSupports ? ["supports"] : [])] as (keyof PrintOptions)[]) : [];
+  const startFrom = (d: PrintOptions): PrintOptions => ({ ...d, ...profile?.options });
+  const [mode, setMode] = useState(startMode);
   /** The saved defaults; "Save as my defaults" updates them without reloading. */
   const [defaults, setDefaults] = useState<PrintOptions>(props.defaults);
-  const [baseOptions, setOptions] = useState<PrintOptions>(defaults);
+  const [baseOptions, setOptions] = useState<PrintOptions>(() => startFrom(props.defaults));
   /** What is loaded in each toolhead; "Read toolheads from printer" updates it here and in Settings. */
   const [tools, setTools] = useState<ToolLoad[]>(settings.tools);
   // The U1 settings replace the creator's, so supports start from what the creator used.
-  const supportsOption = useSupportsOption(baseOptions, setOptions, props.creatorSupports, defaults);
+  const supportsOption = useSupportsOption(baseOptions, setOptions, props.creatorSupports, startFrom(defaults));
   const options = supportsOption.value;
   const [size, setSize] = useState(100);
   const [rotation, setRotation] = useState(0);
@@ -118,6 +127,9 @@ export function PrintSetup(props: Props) {
   const [seen, setSeen] = useState({ sourceKey, plate });
   if (seen.sourceKey !== sourceKey || seen.plate !== plate) {
     if (seen.sourceKey !== sourceKey) {
+      // Another file brings its own settings.
+      setOptions(startFrom(defaults));
+      setMode(startMode);
       setOverrides({});
       setSize(100);
       setRotation(0);
@@ -242,7 +254,14 @@ export function PrintSetup(props: Props) {
               defaults={supportsOption.defaults}
               onChange={supportsOption.onChange}
               creatorSupports={props.creatorSupports}
-              onSaveDefaults={async (v) => setDefaults(await savePrintDefaults(v, defaults, props.creatorSupports))}
+              fileKeys={fileKeys}
+              defaultsLabel={profile ? "As in the 3MF" : undefined}
+              onSaveDefaults={async (v) => {
+                // A value kept as the file set it belongs to that file, not to every print: the saved default stays.
+                const own: PrintOptions = { ...v };
+                for (const k of fileKeys) if (v[k] === supportsOption.defaults[k]) (own as Record<string, unknown>)[k] = defaults[k];
+                setDefaults(await savePrintDefaults(own, defaults, props.creatorSupports));
+              }}
             />
           </div>
         )}
@@ -290,7 +309,16 @@ export function PrintSetup(props: Props) {
             </div>
           )}
 
-          {localSlicer && <PresetPicker modes={modes} value={mode} onChange={setMode} />}
+          {localSlicer && (
+            <>
+            <PresetPicker modes={modes} value={mode} onChange={setMode} fileMode={fileMode} fileLayer={profile?.layerHeight} />
+            {profile?.notes.map((n) => (
+              <p key={n} className="small muted" style={{ margin: 0 }}>
+                {n}
+              </p>
+            ))}
+            </>
+          )}
           <div className="estimates">
             {estimate?.seconds != null && (
               <div>
@@ -416,11 +444,35 @@ export function PrintSetup(props: Props) {
   );
 }
 
-/** The U1 preset buttons and what the chosen one does. */
-export function PresetPicker({ modes, value, onChange }: { modes: Mode[]; value: string; onChange: (key: string) => void }) {
+/** The U1 preset buttons and what the chosen one does; with `fileMode`, the one closest to the file's layers. */
+export function PresetPicker({
+  modes,
+  value,
+  onChange,
+  fileMode,
+  fileLayer,
+}: {
+  modes: Mode[];
+  value: string;
+  onChange: (key: string) => void;
+  fileMode?: string;
+  fileLayer?: number;
+}) {
+  const fileLabel = modes.find((m) => m.key === fileMode)?.label;
   return (
     <>
-      <h2>U1 preset</h2>
+      <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        U1 preset{" "}
+        {fileMode && (value === fileMode ? <span className="badge">From the 3MF</span> : <span className="badge orange">Changed by you</span>)}
+      </h2>
+      {fileMode && value !== fileMode && (
+        <span className="opt-was">
+          The 3MF uses {fileLayer != null ? `${fileLayer} mm layers` : "another preset"}: {fileLabel}.{" "}
+          <button type="button" className="opt-undo" onClick={() => onChange(fileMode)}>
+            Undo
+          </button>
+        </span>
+      )}
       <div className="seg" role="radiogroup" aria-label="U1 preset">
         {modes.map((m) => (
           <button key={m.key} type="button" role="radio" aria-checked={value === m.key} onClick={() => onChange(m.key)}>

@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import type { Job } from "@/lib/jobs.ts";
+import type { Job, QueueAction } from "@/lib/jobs.ts";
 import type { PlateChange, PlateEntry } from "@/lib/plate.ts";
 import type { PrintOptions, ToolLoad } from "@/lib/slicer.ts";
 import { api, duration, euros, inkFor, mwImage, slicedPrice } from "@/lib/format";
-import { footprint, MAX_BEDS, packBeds } from "@/lib/packing";
+import { footprint, MAX_BEDS, multiTool, packBeds } from "@/lib/packing";
 import { loadPreviewMesh, loadUploadMesh, meshBox, type MeshData } from "@/lib/previewMesh";
 import { usePlate } from "@/lib/usePlate";
 import { BedViewer, type BedPart, type FacePick } from "./BedViewer";
@@ -16,6 +16,11 @@ import { PrintOptionsPanel, savePrintDefaults } from "./PrintOptions";
 import { ReadToolsButton } from "./ReadToolsButton";
 import { useCreatorSupports, useSupportsOption } from "@/lib/useCreatorSupports";
 import { DownloadIcon, LayersIcon, SendIcon } from "./Icons";
+
+/** Browser storage key for the last plate job and the setup it was sliced from. */
+const LAST_JOB = "u1.plate.lastJob";
+/** Browser storage key for the "Reduce plate count" switch. */
+const COMPACT = "u1.plate.compact";
 
 type Props = {
   settings: { loggedIn: boolean; printerConfigured: boolean; tools: ToolLoad[] };
@@ -47,6 +52,26 @@ export function PlateView({ settings: initialSettings, modes, defaults: initialD
   const [submitError, setSubmitError] = useState<string | null>(null);
   /** The U1 plate shown in the layout preview (1-based). */
   const [viewBed, setViewBed] = useState(1);
+  /** Off: each model keeps its own U1 plates. On: models are packed together on as few plates as possible. */
+  const [compact, setCompactState] = useState(false);
+  useEffect(() => {
+    try {
+      // Read after mount: the server render cannot see browser storage.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setCompactState(localStorage.getItem(COMPACT) === "1");
+    } catch {
+      /* no storage */
+    }
+  }, []);
+  const setCompact = (on: boolean) => {
+    setCompactState(on);
+    setViewBed(1);
+    try {
+      localStorage.setItem(COMPACT, on ? "1" : "0");
+    } catch {
+      /* no storage */
+    }
+  };
   /** The model whose next clicked face is laid on the bed. */
   const [pickingId, setPickingId] = useState<string | null>(null);
 
@@ -84,10 +109,11 @@ export function PlateView({ settings: initialSettings, modes, defaults: initialD
   const layout = useMemo(() => {
     const copies = entries.flatMap((e) => Array.from({ length: Math.max(1, e.copies) }, (_, c) => ({ e, c })));
     if (!copies.length || copies.some(({ e }) => !meshes[meshKey(e)])) return null;
+    // Each model gets its own U1 plates and only its copies share one, unless the plates are compacted.
     const places = packBeds(
       copies.map(({ e }) => {
         const [w, d] = footprint(meshBox(meshes[meshKey(e)], e.orient), e.size / 100, e.rotation);
-        return { w, d, bed: e.bed };
+        return { w, d, bed: e.bed, group: compact ? 0 : entries.indexOf(e), tower: multiTool(e.filamentToTool) };
       }),
     );
     const beds: BedPart[][] = Array.from({ length: Math.max(0, ...places.map((p) => p?.bed ?? 0)) }, () => []);
@@ -109,10 +135,30 @@ export function PlateView({ settings: initialSettings, modes, defaults: initialD
     });
     const missing = [...new Set(copies.filter((_, i) => !places[i]).map(({ e }) => e.title))];
     return { beds, bedsOf, missing, objects: copies.length };
-  }, [entries, meshes, tools]);
+  }, [entries, meshes, tools, compact]);
 
   const bedCount = layout?.beds.length ?? 0;
   const shownBed = Math.min(viewBed, Math.max(1, bedCount));
+
+  /** Takes a U1 plate off: models only on it are removed, models spread over several plates lose the copies on it. */
+  const removeBed = async (bed: number) => {
+    if (!layout) return;
+    const onBed = new Map<string, number>();
+    for (const part of layout.beds[bed - 1] ?? []) {
+      const id = part.key.slice(0, part.key.lastIndexOf(":"));
+      onBed.set(id, (onBed.get(id) ?? 0) + 1);
+    }
+    const names = entries.filter((e) => onBed.has(e.id)).map((e) => e.title);
+    if (!window.confirm(`Remove plate ${bed}? This takes off: ${[...new Set(names)].join(", ")}. Slice again afterwards.`)) return;
+    for (const e of entries) {
+      const n = onBed.get(e.id);
+      if (!n) continue;
+      // One after the other, so each server answer includes the change before it.
+      if (n >= Math.max(1, e.copies)) await remove(e.id);
+      else await update(e.id, { copies: e.copies - n });
+    }
+    setViewBed(Math.max(1, bed - 1));
+  };
 
   // Copies are keyed "<entry id>:<copy>"; a click on any copy of the model being oriented lays that face down.
   const pick: FacePick | null = useMemo(() => {
@@ -128,15 +174,48 @@ export function PlateView({ settings: initialSettings, modes, defaults: initialD
   }, [entries, pickingId, update]);
 
   // What the last slice was made from: changing the plate or a setting afterwards means the G-code no longer matches.
-  const setupKey = JSON.stringify([mode, options, entries, tools.map((t) => t.preset)]);
+  const setupKey = JSON.stringify([mode, options, entries, tools.map((t) => t.preset), compact]);
   const [slicedKey, setSlicedKey] = useState<string | null>(null);
+
+  // A multi-plate print takes hours: the last plate job comes back after a reload, with its queue.
+  useEffect(() => {
+    let saved: { id: string; key: string } | null = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(LAST_JOB) ?? "null");
+    } catch {
+      /* no storage */
+    }
+    if (!saved?.id) return;
+    api<Job>(`/api/jobs/${saved.id}`)
+      .then((j) => {
+        setJob((cur) => cur ?? j);
+        setSlicedKey((cur) => cur ?? saved!.key);
+      })
+      .catch(() => {});
+  }, []);
 
   // Slicing never prints: each plate is sent with its own button once sliced.
   const slice = async () => {
     setSubmitError(null);
     try {
       setSlicedKey(setupKey);
-      setJob(await api<Job>("/api/plate/print", { method: "POST", body: JSON.stringify({ mode, options, send: false }) }));
+      const created = await api<Job>("/api/plate/print", { method: "POST", body: JSON.stringify({ mode, options, send: false, compact }) });
+      try {
+        localStorage.setItem(LAST_JOB, JSON.stringify({ id: created.id, key: setupKey }));
+      } catch {
+        /* no storage: the job is only lost on reload */
+      }
+      setJob(created);
+    } catch (e) {
+      setSubmitError((e as Error).message);
+    }
+  };
+
+  const queue = async (action: QueueAction, plate?: number) => {
+    if (!job) return;
+    setSubmitError(null);
+    try {
+      setJob(await api<Job>(`/api/jobs/${job.id}/queue`, { method: "POST", body: JSON.stringify({ action, plate }) }));
     } catch (e) {
       setSubmitError((e as Error).message);
     }
@@ -227,6 +306,19 @@ export function PlateView({ settings: initialSettings, modes, defaults: initialD
             ) : (
               <BedViewer parts={layout.beds[shownBed - 1] ?? []} pick={pick} />
             )}
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+              {entries.length > 1 && (
+                <label className="switch small" title="Pack the models together on as few U1 plates as possible. Off: each model keeps its own plates.">
+                  <input type="checkbox" role="switch" checked={compact} disabled={busy} onChange={(e) => setCompact(e.target.checked)} />
+                  {compact ? "Reduce plate count: on, models share plates" : "Reduce plate count: off, one model per plate"}
+                </label>
+              )}
+              {bedCount > 1 && layout && (
+                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => removeBed(shownBed)}>
+                  Remove plate {shownBed} of {bedCount}
+                </button>
+              )}
+            </div>
             {pick && (
               <div className="notice">
                 Click the face of <strong>{entries.find((e) => e.id === pickingId)?.title}</strong> that should touch the bed.{" "}
@@ -243,7 +335,10 @@ export function PlateView({ settings: initialSettings, modes, defaults: initialD
             {fits && (
               <p className="small muted" style={{ margin: 0 }}>
                 {layout.objects} object{layout.objects > 1 ? "s" : ""} placed automatically, front to back, keeping the back-left corner free for the prime tower.
-                {bedCount > 1 && " What does not fit goes on the next plate; each plate is a separate print. Choose a plate on a model to keep it there."}{" "}
+                {bedCount > 1 &&
+                  (compact
+                    ? " Models share plates to use as few as possible; each plate is a separate print."
+                    : " Each model gets its own plate, shared only with its copies; each plate is a separate print. Turn on Reduce plate count to pack them together.")}{" "}
                 Colours show the toolhead each model colour prints with; change them on each model.
               </p>
             )}
@@ -306,7 +401,7 @@ export function PlateView({ settings: initialSettings, modes, defaults: initialD
                   Slice first to check the time, filament and layers. Nothing is printed until you press Send.
                 </p>
               )}
-              {bedCount > 1 && <p className="small muted">The U1 prints one plate at a time. Send the next plate from here once the bed is cleared.</p>}
+              {bedCount > 1 && <p className="small muted">The U1 prints one plate at a time. Print them all in order, or one by one, once the bed is cleared.</p>}
               {stale && (
                 <p className="small muted" style={{ margin: 0 }}>
                   You changed the plate or its settings since slicing. Slice again to send this version.
@@ -319,7 +414,12 @@ export function PlateView({ settings: initialSettings, modes, defaults: initialD
               )}
               {submitError && <div className="notice error">{submitError}</div>}
               {job && <JobProgress job={job} printerConfigured={settings.printerConfigured} tools={tools} />}
-              {job && multi && <JobPlates job={job} busy={busy || stale} printerConfigured={settings.printerConfigured} tools={tools} onSend={sendExisting} />}
+              {job && multi && settings.printerConfigured && (
+                <PlateQueue job={job} busy={busy} stale={stale && !job.queue?.active} onAction={queue} />
+              )}
+              {job && multi && (
+                <JobPlates job={job} busy={busy || stale} printerConfigured={settings.printerConfigured} tools={tools} onSend={sendExisting} onSkip={(p, skip) => queue(skip ? "skip" : "unskip", p)} />
+              )}
             </section>
           ) : (
             <div className="notice" style={{ order: 5 }}>Local slicing is disabled.</div>
@@ -330,6 +430,126 @@ export function PlateView({ settings: initialSettings, modes, defaults: initialD
   );
 }
 
+type QueuePrinter = { online?: boolean; state?: string; filename?: string; progress?: number; error?: string };
+
+/** The plate the queue prints after `after`, leaving out skipped plates; null when none is left. */
+function nextPlate(job: Job, after: number): number | null {
+  const skipped = new Set(job.queue?.skipped ?? []);
+  for (let p = after + 1; p <= (job.plates?.length ?? 0); p++) if (!skipped.has(p)) return p;
+  return null;
+}
+
+/**
+ * Prints every plate in order. Each plate starts only when you press Continue, after the one
+ * before has finished and the bed is cleared. Watches the printer to say where the queue is.
+ */
+function PlateQueue({ job, busy, stale, onAction }: { job: Job; busy: boolean; stale: boolean; onAction: (a: QueueAction) => void }) {
+  const q = job.queue;
+  const count = job.plates!.length;
+  const left = count - (q?.skipped?.length ?? 0);
+  const [printer, setPrinter] = useState<QueuePrinter | null>(null);
+  const active = Boolean(q?.active);
+
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    const poll = async () => {
+      try {
+        const s = await api<QueuePrinter>("/api/printer/status");
+        if (alive) setPrinter(s);
+      } catch {
+        /* keep the last state */
+      }
+    };
+    void poll();
+    const t = setInterval(poll, 5000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [active]);
+
+  if (!q?.active) {
+    return (
+      <div className="queue-box">
+        <button type="button" className="btn btn-lg btn-primary" disabled={busy || stale || left === 0} onClick={() => onAction("start")}>
+          <SendIcon size={20} /> Print {left === count ? `all ${count}` : `${left} of ${count}`} plates in order
+        </button>
+        <p className="small muted" style={{ margin: 0 }}>
+          Plate {nextPlate(job, 0) ?? 1} starts now. When a plate is done, clear the bed and press <strong>Continue</strong> to start the next one. Skip a plate below
+          to leave it out.
+        </p>
+      </div>
+    );
+  }
+
+  const current = job.plates![q.plate - 1];
+  const name = current?.remoteName ?? "";
+  // The printer keeps the file name after a print ends, so this tells the current plate from the one before.
+  const isCurrent = Boolean(name) && (printer?.filename ?? "").endsWith(name.split("/").pop()!);
+  const running = printer?.state === "printing" || printer?.state === "paused";
+  const printing = q.sent && running && isCurrent;
+  const otherPrint = q.sent && running && !isCurrent;
+  const notStarted = q.sent && !running && !isCurrent;
+  const failed = !q.sent && !busy && job.status === "error";
+  const next = nextPlate(job, q.plate);
+  const last = next === null;
+  const finishedState = printer?.state === "cancelled" ? "was cancelled" : printer?.state === "error" ? "stopped with an error" : "is done";
+
+  let text: React.ReactNode;
+  let action: React.ReactNode = null;
+  if (!q.sent && busy) text = `Sending plate ${q.plate} of ${count}…`;
+  else if (failed) {
+    text = `Plate ${q.plate} of ${count} did not start.`;
+    action = (
+      <button type="button" className="btn btn-primary" onClick={() => onAction("continue")}>
+        Try plate {q.plate} again
+      </button>
+    );
+  } else if (printing) {
+    text = `Printing plate ${q.plate} of ${count}${printer?.state === "paused" ? " (paused)" : ""} · ${Math.round((printer?.progress ?? 0) * 100)}%`;
+  } else if (otherPrint) {
+    text = last ? "The U1 is printing something else." : `The U1 is printing something else. Plate ${next} waits for it to finish.`;
+  } else if (!printer) {
+    text = `Plate ${q.plate} of ${count} sent. Checking the printer…`;
+  } else if (printer.online === false) {
+    text = `Plate ${q.plate} of ${count} sent. The printer does not answer: ${printer.error ?? "offline"}.`;
+  } else if (notStarted) {
+    text = `Plate ${q.plate} of ${count} sent. Waiting for the U1 to start it…`;
+  } else if (last) {
+    text = `Plate ${q.plate} of ${count} ${finishedState}. No plate is left in the queue.`;
+    action = (
+      <button type="button" className="btn" onClick={() => onAction("stop")}>
+        Done
+      </button>
+    );
+  } else {
+    text = (
+      <>
+        Plate {q.plate} of {count} {finishedState}. Clear the bed, then press <strong>Continue</strong> to print plate {next}.
+      </>
+    );
+    action = (
+      <button type="button" className="btn btn-lg btn-primary" onClick={() => onAction("continue")}>
+        <SendIcon size={20} /> Continue: print plate {next}
+      </button>
+    );
+  }
+
+  return (
+    <div className="queue-box" role="status">
+      <strong>Print queue</strong>
+      <span className="small">{text}</span>
+      {action}
+      {!last && (
+        <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => window.confirm("Stop the queue? The plate printing now keeps printing.") && onAction("stop")}>
+          Stop the queue
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** The U1 plates of a sliced multi-plate job: estimates, downloads and a print button for each. */
 function JobPlates({
   job,
@@ -337,34 +557,55 @@ function JobPlates({
   printerConfigured,
   tools,
   onSend,
+  onSkip,
 }: {
   job: Job;
   busy: boolean;
   printerConfigured: boolean;
   tools: ToolLoad[];
   onSend: (plate: number) => void;
+  onSkip: (plate: number, skip: boolean) => void;
 }) {
+  const skipped = new Set(job.queue?.skipped ?? []);
+  const q = job.queue;
   return (
     <ol className="job-plates" aria-label="U1 plates">
-      {job.plates!.map((p, i) => (
-        <li key={i}>
+      {job.plates!.map((p, i) => {
+        const n = i + 1;
+        const isSkipped = skipped.has(n);
+        // Plates the running queue has already printed cannot be skipped any more.
+        const done = Boolean(q?.active && (n < q.plate || (n === q.plate && q.sent)));
+        return (
+        <li key={i} style={isSkipped ? { opacity: 0.55 } : undefined}>
           <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-            <strong>Plate {i + 1}</strong>
+            <strong>
+              Plate {n}
+              {isSkipped ? " · skipped" : ""}
+            </strong>
             <span className="small muted">
               {duration(p.stats.seconds)} · {p.stats.grams != null ? `${p.stats.grams.toFixed(1)} g` : "—"} · {euros(slicedPrice(p.stats, job.filamentToTool, tools))}
               {p.remoteName ? " · sent" : ""}
             </span>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            {!done && (
+              <button type="button" className="btn btn-sm" disabled={busy && !q?.active} onClick={() => onSkip(n, !isSkipped)} aria-label={`${isSkipped ? "Keep" : "Skip"} plate ${n}`}>
+                {isSkipped ? "Keep" : "Skip"}
+              </button>
+            )}
             <a className="btn btn-sm" href={`/api/jobs/${job.id}/file?kind=gcode&plate=${i + 1}`} aria-label={`Download plate ${i + 1} G-code`}>
               <DownloadIcon size={14} /> G-code
             </a>
-            <button type="button" className={`btn btn-sm${p.remoteName ? "" : " btn-primary"}`} disabled={busy || !printerConfigured} onClick={() => onSend(i + 1)}>
-              <SendIcon size={14} /> {p.remoteName ? "Print again" : `Print plate ${i + 1}`}
-            </button>
+            {/* While the queue runs, plates start with Continue only, so two prints are never mixed up. */}
+            {!q?.active && (
+              <button type="button" className={`btn btn-sm${p.remoteName ? "" : " btn-primary"}`} disabled={busy || !printerConfigured} onClick={() => onSend(n)}>
+                <SendIcon size={14} /> {p.remoteName ? "Print again" : `Print plate ${n}`}
+              </button>
+            )}
           </div>
         </li>
-      ))}
+        );
+      })}
     </ol>
   );
 }

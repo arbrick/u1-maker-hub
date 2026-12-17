@@ -5,7 +5,8 @@ import { PRINT_MODES, type PrintMode, type PrintOptions } from "@/lib/slicer.ts"
 import { cleanOptions, printDefaults } from "@/lib/printDefaults.ts";
 import { errorResponse, readJson, slicerDisabled } from "@/lib/http.ts";
 
-type Body = { mode?: string; options?: Partial<PrintOptions>; send?: boolean };
+/** `compact`: pack the models on as few U1 plates as possible; by default each model keeps its own plates. */
+type Body = { mode?: string; options?: Partial<PrintOptions>; send?: boolean; compact?: boolean };
 
 /** Slices everything on the plate, on as many U1 plates as needed, and optionally sends the first one to the printer. */
 export async function POST(req: Request) {
@@ -39,6 +40,7 @@ export async function POST(req: Request) {
         bed,
         filamentToTool,
       })),
+      compact: b.compact === true,
       filamentToTool: [0, 1, 2, 3],
       send: Boolean(b.send),
     });

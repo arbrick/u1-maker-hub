@@ -15,6 +15,8 @@ const state = {
   bed: { temperature: 24, target: 0 },
   tools: [0, 1, 2, 3].map(() => ({ temperature: 25, target: 0 })),
   map: [0, 1, 2, 3],
+  cavity: 27,
+  purifier: { mode: 0, desired: 0, critical: 0, exhaust: 0, inner: 0, delay: 180 },
   files: [],
   history: [],
 };
@@ -37,6 +39,9 @@ function tick() {
   const approach = (h) => (h.temperature += ((h.target || 25) - h.temperature) * 0.2);
   approach(state.bed);
   state.tools.forEach(approach);
+  // The enclosure warms up while printing, and the exhaust fan pulls it back down.
+  const goal = (state.status === "printing" ? 40 : 24) - state.purifier.exhaust * 12;
+  state.cavity += (goal - state.cavity) * 0.02;
 }
 setInterval(tick, 1000);
 
@@ -59,6 +64,15 @@ function objects() {
     gcode_move: { speed_factor: state.speed },
     fan: { speed: state.fan },
     "led cavity_led": { color_data: [[0, 0, 0, state.light]] },
+    "temperature_sensor cavity": { temperature: state.cavity },
+    purifier: {
+      power_detected: true,
+      mode: state.purifier.mode,
+      desired_chamber_temp: state.purifier.desired,
+      critical_chamber_temp: state.purifier.critical,
+      exhaust_fan: { speed: state.purifier.exhaust, delay: state.purifier.delay, speed_threshold: 0 },
+      inner_fan: { speed: state.purifier.inner, delay: 0, speed_threshold: 0 },
+    },
     print_task_config: {
       filament_type: ["PLA", "PLA", "PLA", "PETG"],
       filament_vendor: ["Snapmaker", "Snapmaker", "Snapmaker", "Generic"],
@@ -83,6 +97,11 @@ function runScript(script) {
     else if ((m = /^M140 S(\d+)/.exec(line))) state.bed.target = Number(m[1]);
     else if ((m = /^M104 T(\d) S(\d+)/.exec(line))) state.tools[Number(m[1])].target = Number(m[2]);
     else if ((m = /^SET_LED .*WHITE=(\d)/.exec(line))) state.light = Number(m[1]);
+    else if ((m = /^SET_PURIFIER FAN=(exhaust|inner) SPEED=([\d.]+)/.exec(line))) state.purifier[m[1]] = Number(m[2]);
+    else if (/^SET_PURIFIER_MODE MODE=0/.test(line)) Object.assign(state.purifier, { mode: 0, exhaust: 0, inner: 0, desired: 0, critical: 0 });
+    else if ((m = /^SET_PURIFIER_MODE MODE=1 FAN_SPEED=([\d.]+) DESIRE_TEMP=(\d+) ALARM_TEMP=(\d+) DELAY_OFF=(\d+)/.exec(line))) {
+      Object.assign(state.purifier, { mode: 1, exhaust: Number(m[1]), inner: 0, desired: Number(m[2]), critical: Number(m[3]), delay: Number(m[4]) });
+    }
   }
 }
 

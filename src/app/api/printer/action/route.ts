@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { printerAction, runGcode } from "@/lib/printer.ts";
 import { errorResponse, readJson } from "@/lib/http.ts";
 
-type Body = { action?: string; value?: number; tool?: number; on?: boolean };
+import { coolCommand, IDLE_COMMAND, topCoverSettings } from "@/lib/topCover.ts";
+import { readSettings } from "@/lib/store.ts";
+
+type Body = { action?: string; value?: number; tool?: number; on?: boolean; fan?: string };
 
 /**
  * Printer controls. Only a fixed set of actions is accepted: the browser never sends raw G-code.
@@ -25,6 +28,16 @@ export async function POST(req: Request) {
         break;
       case "light":
         await runGcode(`SET_LED LED=cavity_led WHITE=${b.on ? 1 : 0}`);
+        break;
+      case "coverFan": {
+        // Top cover fans by hand. Off goes through the firmware's delayed off (the saved "after print" delay is not changed).
+        if (b.fan !== "exhaust" && b.fan !== "inner") return NextResponse.json({ error: "Unknown fan." }, { status: 400 });
+        const speed = n(b.value, 0, 100) / 100;
+        await runGcode(`SET_PURIFIER FAN=${b.fan} SPEED=${speed.toFixed(2)}`);
+        break;
+      }
+      case "coverCool":
+        await runGcode(b.on ? coolCommand(topCoverSettings(readSettings())) : IDLE_COMMAND);
         break;
       case "home":
         await runGcode("G28");

@@ -79,6 +79,7 @@ function DefaultsPanel({ initial, builtin }: { initial: PrintOptions; builtin: P
         value={value}
         defaults={builtin}
         defaultsLabel="Built-in defaults"
+        baseLabel="by default"
         onChange={(v) => {
           setValue(v);
           setState("idle");

@@ -49,8 +49,21 @@ const QUERY_OBJECTS = [
   "fan",
   "led cavity_led",
   "print_task_config",
+  "temperature_sensor cavity",
+  "purifier",
   ...TOOLS,
 ];
+
+/** The top cover ("purifier" in the firmware). mode: 0 idle, 1 cooling, 2 preheating, 3 keeping warm. */
+export type TopCoverState = {
+  present: boolean;
+  mode: number;
+  targetTemp: number;
+  alarmTemp: number;
+  exhaust: number; // 0..1
+  inner: number; // 0..1
+  afterPrint: number; // seconds the exhaust fan runs after a print
+};
 
 export type ToolState = { index: number; temp: number; target: number; state: string; active: boolean; filament: { type: string; color: string; vendor: string; loaded: boolean } };
 
@@ -70,6 +83,10 @@ export type PrinterStatus = {
   speedFactor: number;
   fanSpeed: number;
   light: boolean;
+  /** Enclosure temperature, °C; null when the printer has no such sensor. */
+  enclosureTemp: number | null;
+  /** null when the firmware has no top cover support. */
+  topCover: TopCoverState | null;
 };
 
 type Obj = Record<string, unknown>;
@@ -127,6 +144,23 @@ export async function getStatus(): Promise<PrinterStatus> {
     light: Array.isArray((s["led cavity_led"] ?? {}).color_data)
       ? ((s["led cavity_led"].color_data as number[][])[0] ?? []).some((c) => c > 0)
       : false,
+    enclosureTemp: typeof (s["temperature_sensor cavity"] ?? {}).temperature === "number" ? num(s["temperature_sensor cavity"].temperature) : null,
+    topCover: readTopCover(s.purifier),
+  };
+}
+
+function readTopCover(p: Obj | undefined): TopCoverState | null {
+  if (!p || typeof p !== "object" || !("power_detected" in p)) return null;
+  const exhaust = (p.exhaust_fan as Obj) ?? {};
+  const inner = (p.inner_fan as Obj) ?? {};
+  return {
+    present: Boolean(p.power_detected),
+    mode: num(p.mode),
+    targetTemp: num(p.desired_chamber_temp),
+    alarmTemp: num(p.critical_chamber_temp),
+    exhaust: num(exhaust.speed),
+    inner: num(inner.speed),
+    afterPrint: num(exhaust.delay),
   };
 }
 

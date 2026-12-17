@@ -46,6 +46,12 @@ export const PRINT_MODES = {
     process: "0.20 Standard @Snapmaker U1 (0.4 nozzle)",
     overrides: {} as Record<string, string>,
   },
+  optimal: {
+    label: "Optimal",
+    description: "Official 0.16 mm profile: finer steps than Standard, faster than Fine detail. Good for text and small details.",
+    process: "0.16 Optimal @Snapmaker U1 (0.4 nozzle)",
+    overrides: {} as Record<string, string>,
+  },
   fine: {
     label: "Fine detail",
     description: "Official 0.12 mm profile with hidden seams. Smoother curves, about twice as long.",
@@ -67,6 +73,13 @@ export type PrintOptions = {
   seam: "aligned" | "back" | "nearest" | "random";
   /** fixed: the preset's layer height. adaptive: thinner on gentle slopes. balanced: also thicker on steep walls. */
   layers: "fixed" | "adaptive" | "balanced";
+  /** Elephant-foot compensation in mm: how much the first layer is pulled in, so it does not bulge out. 0 = off. */
+  elephantFoot: number;
+  /**
+   * Probe the bed before printing. Not a slicer setting: the U1 firmware skips the start G-code's
+   * BED_MESH_CALIBRATE unless the print preferences ask for it, so it is set when the print is sent.
+   */
+  bedLeveling: boolean;
 };
 
 export const DEFAULT_OPTIONS: PrintOptions = {
@@ -78,6 +91,8 @@ export const DEFAULT_OPTIONS: PrintOptions = {
   ironing: false,
   seam: "aligned",
   layers: "fixed",
+  elephantFoot: 0.15,
+  bedLeveling: true,
 };
 
 /** The thickest layer of the "balanced" choice: the official U1 profiles for this nozzle stop at 0.28 mm. */
@@ -100,6 +115,8 @@ export function optionsToOverrides(o: PrintOptions): Record<string, string> {
     brim_type: { none: "no_brim", auto: "auto_brim", always: "outer_only" }[o.brim],
     ironing_type: o.ironing ? "top" : "no ironing",
     seam_position: o.seam,
+    // Older saved options have no value: keep the presets' 0.15 mm.
+    elefant_foot_compensation: String(Math.max(0, Math.min(0.5, o.elephantFoot ?? DEFAULT_OPTIONS.elephantFoot))),
   };
 }
 

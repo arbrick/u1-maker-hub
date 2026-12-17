@@ -2,6 +2,7 @@ import fs from "node:fs";
 import JSZip from "jszip";
 import { NO_TRANSFORM, transformPlate, type PlateTransform } from "./geometry.ts";
 import { writeLayerHeights, type LayerLimits, type LayerPlan } from "./layerHeights.ts";
+import { profileFromSettings, type FileProfile } from "./fileProfile.ts";
 
 /** What the app needs to know about a Bambu Studio / OrcaSlicer project file. */
 export type ProjectInfo = {
@@ -11,6 +12,8 @@ export type ProjectInfo = {
   plates: { index: number; name: string }[];
   /** Supports as the creator set them: for the whole project, or on at least one object. */
   supports: "off" | "auto" | "plate";
+  /** The project's print settings: infill, walls, brim, layer height… */
+  profile: FileProfile;
 };
 
 const PROJECT_SETTINGS = "Metadata/project_settings.config";
@@ -53,6 +56,7 @@ export async function readProject(file: string): Promise<ProjectInfo> {
     printer: String(settings.printer_settings_id ?? settings.printer_model ?? ""),
     filaments: filaments.length ? filaments : [{ color: "#FFFFFF", type: "PLA", preset: "" }],
     plates: plates.length ? plates : [{ index: 1, name: "" }],
+    profile: profileFromSettings(settings),
   };
 }
 

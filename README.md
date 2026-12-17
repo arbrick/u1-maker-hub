@@ -24,17 +24,22 @@ MakerWorld has a huge library of models, but most of them come with Bambu Lab pr
 
 ### 🛠️ Prepare the print
 - 💾 **Your defaults:** save the options you always use (for example 5% infill, no brim) in Settings, or with **Save as my defaults** on any model.
-- 🎛️ **Tuned U1 presets:** Fast & clean, Standard and Fine detail. The Bambu settings in the 3MF are replaced with a complete U1 configuration; geometry, plates and colour painting are kept.
-- 🧑‍🎓 **Beginner-friendly options:** supports, brim, size and orientation, without slicer jargon.
+- 🎛️ **Tuned U1 presets:** Fast & clean, Standard, Optimal (0.16 mm) and Fine detail (0.12 mm). The Bambu settings in the 3MF are replaced with a complete U1 configuration; geometry, plates and colour painting are kept.
+- 📄 **Your 3MF's own settings:** an uploaded 3MF starts with its layer height (on the closest U1 preset), infill, walls, brim, ironing, seam and first layer compensation. Every setting shows whether it comes from the file or was changed by you, with a one-click undo.
+- 🧑‍🎓 **Beginner-friendly options:** supports, brim, first layer compensation (elephant foot), size and orientation, without slicer jargon.
 - 📐 **Adaptive layer heights:** computed from the slope of the mesh, like OrcaSlicer's "Adaptive" button, because OrcaSlicer's command line ignores that setting.
 - 🎨 **Multi-colour:** choose which of the U1's four toolheads prints each colour. More than four colours can share toolheads.
-- 🧩 **Multi-model plates:** combine several models and copies on one plate, with automatic packing onto as many plates as needed.
+- 🧩 **Multi-model plates:** print several models and copies together. By default each model keeps its own U1 plate, shared only with its copies. Turn on **Reduce plate count** to pack the models on as few plates as possible. Remove any plate from the layout.
+- ⏭️ **Print queue:** print every plate in order. When a plate is done, clear the bed and press **Continue** to start the next one. Skip any plate, even while the queue runs.
+- 🎯 **Centred on the bed:** a model is always printed in the middle of the U1 plate, where the preview shows it, whatever printer its 3MF was made for. Packed plates are moved as close to the middle as the prime tower allows.
+- 📏 **Auto bed leveling:** on by default, the U1 probes the area under the model before printing. You can turn it off in the print options. The firmware ignores the slicer's leveling command unless the app asks for it, so the app sets it before each print.
 - 👀 **Preview:** 3D bed view before slicing and toolpath view after slicing, with print time, filament use and cost.
 
 ### 🚀 Print and monitor
 - ⚡ **Slice, then send:** slices with OrcaSlicer so you can check time, filament and layers, then **Send to printer** uploads to the U1 through Moonraker, maps colours to toolheads and starts the print. Slicing alone never starts a print.
 - 🔄 **Read toolheads from printer:** after a filament change, one button on the model or plate page reads what is loaded and saves it.
 - 📷 **My printer:** live state, camera, temperatures, the four toolheads, pause, resume, cancel, speed, fan and light.
+- 🌬️ **Top cover and enclosure cooling:** see the enclosure temperature, and set the top cover's exhaust and inner fans. A closed enclosure heats up on long prints, and PLA then softens in the nozzle and clogs it. So prints sent from the app that are long and big (by default more than 1 hour and 50 g) run with the exhaust fan on, and the printer speeds the fan up above a target temperature (32 °C by default). You can change all of this on the printer page. ABS, ASA, PC and nylon prints are skipped.
 - 🔌 **Printer power (optional):** turn the printer's smart plug on and off through Home Assistant. Turning off is blocked while a print is running.
 - 📲 **Installable PWA:** mobile-first layout, add it to your phone's home screen.
 
